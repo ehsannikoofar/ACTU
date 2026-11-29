@@ -6,6 +6,7 @@
 // TAVUS_PAL_ID (reuse a PAL), TAVUS_FACE_ID, TAVUS_LLM_SHARED_SECRET.
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
+import dns from "node:dns/promises";
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT_FACE_ID, upsertPal } from "./tavus-pal.mjs";
@@ -42,6 +43,10 @@ if (!publicUrl) {
   }
   if (!fs.existsSync(mod.bin)) await mod.install(mod.bin);
   tunnel = mod.Tunnel.quick(`http://localhost:${PORT}`);
+  var connected = new Promise((resolve) => {
+    tunnel.once("connected", resolve);
+    setTimeout(resolve, 60_000); // do not hang forever; the DNS check below still applies
+  });
   publicUrl = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("no tunnel address within 60 s")), 60_000);
     // The first "url" event can be Cloudflare's API address; only accept a real quick-tunnel host.
@@ -53,18 +58,45 @@ if (!publicUrl) {
     });
     tunnel.on("error", (e) => reject(e));
   }).catch((e) => fail(`Could not open the tunnel (${e.message}). Check your internet connection, or set PUBLIC_BASE_URL to your own tunnel.`));
+  console.log(`• Public address: ${publicUrl}`);
+  // Cloudflare prints the address before it is live. Tavus rejects an address that does not resolve yet,
+  // so wait until the tunnel is connected and the name resolves on public DNS (what Tavus sees).
+  console.log("• Waiting for the address to go live on the internet (usually 5–30 s)…");
+  await connected;
+  const host = new URL(publicUrl).hostname;
+  const resolver = new dns.Resolver();
+  resolver.setServers(["1.1.1.1", "8.8.8.8"]);
+  let live = false;
+  for (let i = 0; i < 45 && !live; i++) {
+    try {
+      live = (await resolver.resolve4(host)).length > 0;
+    } catch {
+      /* not yet */
+    }
+    if (!live) await new Promise((r) => setTimeout(r, 2000));
+  }
+  if (!live) console.log("  (still not visible on public DNS after 90 s; trying anyway)");
+} else {
+  console.log(`• Public address: ${publicUrl}`);
 }
-console.log(`• Public address: ${publicUrl}`);
 
 // 2. Point the PAL at it (new secret each run unless one is set)
 const secret = real(process.env.TAVUS_LLM_SHARED_SECRET) || crypto.randomBytes(24).toString("base64url");
 const faceId = real(process.env.TAVUS_FACE_ID) || DEFAULT_FACE_ID;
 let pal;
-try {
-  pal = await upsertPal({ apiKey, publicBaseUrl: publicUrl, secret, palId: real(process.env.TAVUS_PAL_ID) || saved.palId, faceId });
-} catch (e) {
-  tunnel?.stop();
-  fail(e.message);
+for (let attempt = 1; !pal; attempt++) {
+  try {
+    pal = await upsertPal({ apiKey, publicBaseUrl: publicUrl, secret, palId: real(process.env.TAVUS_PAL_ID) || saved.palId, faceId });
+  } catch (e) {
+    // Tavus's own DNS can lag a little behind public DNS for a brand-new tunnel: retry that one error.
+    if (attempt < 8 && /resolves? to a public IP/i.test(e.message)) {
+      console.log(`  Tavus cannot see the address yet; retrying in 10 s (${attempt}/7)…`);
+      await new Promise((r) => setTimeout(r, 10_000));
+      continue;
+    }
+    tunnel?.stop();
+    fail(e.message);
+  }
 }
 fs.mkdirSync(path.dirname(STATE), { recursive: true });
 fs.writeFileSync(STATE, JSON.stringify({ palId: pal.palId, faceId, updatedAt: new Date().toISOString() }, null, 2));
