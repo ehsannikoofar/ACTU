@@ -147,22 +147,19 @@ Patients who don't want to fill out the form can **talk** to "Alex", an AI assis
 
 Each assistant link works **once** and expires at the visit (max 72 h). Reopening it shows a friendly page with the contact number (`ACTU_CONTACT_PHONE`).
 
-**Video avatar (Tavus CVI, Free plan: 25 min/month, 1 call at a time).** Set it up only when text mode works, to save minutes.
-1. In `.env`: `TAVUS_API_KEY`, `TAVUS_FACE_ID` (see design §8), `TAVUS_LLM_SHARED_SECRET`.
-2. Tavus calls our Claude endpoint from its cloud, so the app needs a **public https address**. A free Cloudflare quick tunnel is the easiest:
+**Live video avatar: Alex speaks to the patient (Tavus CVI, Free plan: 25 min/month, 1 call at a time).** This is the main experience; text chat is the backup.
+1. In `.env`, set `ANTHROPIC_API_KEY` and `TAVUS_API_KEY` (Tavus developer portal → API keys).
+2. Start everything with one command, instead of `npm run dev`:
    ```bash
-   brew install cloudflared
+   npm run avatar
    ```
-   ```bash
-   cloudflared tunnel --url http://localhost:3000
-   ```
-   Copy the `https://….trycloudflare.com` address into `PUBLIC_BASE_URL` in `.env`. The address changes each time the tunnel restarts.
-3. Create or update the avatar's PAL (Tavus's name for a persona), then restart the app:
-   ```bash
-   npm run tavus:setup
-   ```
-   Put the printed `TAVUS_PAL_ID` in `.env`.
-4. On the assistant page, click **Talk by video**. If video fails, drops, or the minutes run out, the page switches to text automatically and keeps the answers. Minutes used are shown on **Demo controls**.
+   This opens a free Cloudflare tunnel (Tavus must reach our Claude endpoint from its cloud). It then points the avatar (face `rc6fedbe63ea`, chosen 2026-11-29) at that tunnel with a fresh secret, starts the app, and checks the connection end to end. Wait for **"✓ Live avatar ready"**. Keep the window open; Ctrl+C stops everything.
+3. Demo controls → Reset → Jump to V−72 h → Patient phones → assistant link → **🎥 Talk with Alex (video and voice)**. Allow the camera and microphone.
+4. If the call can't connect within 20 s, drops, or runs out of minutes, the page switches to text automatically and keeps the answers. Minutes used are shown on Demo controls.
+
+To rehearse without using minutes, set `AVATAR_TAVUS_TEST_MODE=true` in `.env`. Tavus creates the call but the avatar doesn't join, so you can practise the clicks and see the fallback. Set it back to `false` for real calls.
+
+Using your own tunnel (e.g. ngrok) instead: set `PUBLIC_BASE_URL` and `TAVUS_LLM_SHARED_SECRET` in `.env`, then run `npm run tavus:setup` and `npm run dev`.
 
 ## 6. What is real vs simulated
 

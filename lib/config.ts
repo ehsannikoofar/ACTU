@@ -40,6 +40,8 @@ export const config = {
     faceId: env("TAVUS_FACE_ID", "rc6fedbe63ea"),
     llmSharedSecret: real("TAVUS_LLM_SHARED_SECRET"),
     maxCallSeconds: Number(env("AVATAR_MAX_CALL_SECONDS", "480")),
+    /** Rehearsal: Tavus creates the conversation but the avatar does not join and no minutes are used. */
+    testMode: env("AVATAR_TAVUS_TEST_MODE") === "true",
   },
   claude: {
     model: env("CLAUDE_MODEL", "claude-opus-5-5"),

@@ -2,7 +2,7 @@
 
 > **Branch:** `v2`. V1 is preserved at tag `v1.0` and is not modified.
 > **Owner direction (2026-11-29):** V1 works; build and add the avatar.
-> **Status (2026-11-29):** implemented on `v2`. Text mode is tested end to end in the browser (without a Claude key here). The video mode is built, and the Tavus API was verified with your key in test mode (no minutes); a live video call needs the public tunnel and your Claude key.
+> **Status (2026-11-29, update):** the **live video avatar is the primary mode** ("Talk with Alex"), with text as the backup. `npm run avatar` opens the tunnel, configures the PAL (face **A, `rc6fedbe63ea`**, chosen by the owner) and starts the app. Live checks done from the build environment: PAL updated and read back; a test-mode conversation was created through the app's own button; the 20 s watchdog fallback and single usage log were verified. Earlier status: implemented on `v2`. Text mode is tested end to end in the browser (without a Claude key here). The video mode is built, and the Tavus API was verified with your key in test mode (no minutes); a live video call needs the public tunnel and your Claude key.
 > **Note:** the brief was cut off at *"Write a `QuestionnaireResponse` **identical in**…"*. The parts after that point are assumptions, listed in §9.
 
 ---

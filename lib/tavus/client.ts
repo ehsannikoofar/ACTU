@@ -49,6 +49,7 @@ export function createConversation(params: { sessionId: string; lang: "en" | "fr
       conversational_context: `${sessionMarker(params.sessionId)}\nThe backend manages the questionnaire state for this session.`,
       custom_greeting: params.greeting,
       require_auth: true,
+      ...(config.tavus.testMode ? { test_mode: true } : {}),
       properties: {
         max_call_duration: config.tavus.maxCallSeconds,
         participant_left_timeout: 20,

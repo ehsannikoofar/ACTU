@@ -31,6 +31,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
   const logRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<CallFrame | null>(null);
+  const fallingBack = useRef(false); // fallback runs once even if several call events fire together
   const t = (k: string, vars?: Record<string, string | number>) => {
     let s = dicts[view.lang][k] ?? dicts.en[k] ?? k;
     if (vars) for (const [a, b] of Object.entries(vars)) s = s.replaceAll(`{${a}}`, String(b));
@@ -99,37 +100,49 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
   // ---------- Video (Tavus CVI via daily-js) with automatic fallback to text ----------
   const fallback = useCallback(
     async (reasonKey: string) => {
+      if (fallingBack.current) return;
+      fallingBack.current = true;
+      // Switch the patient to text immediately; tidy up the call in the background (never block on it).
       const f = frameRef.current;
       frameRef.current = null;
-      if (f) await f.destroy().catch(() => undefined);
-      await fetch("/api/avatar/video/end", { method: "POST" }).catch(() => undefined);
       setMode("text");
       setNotice(t(reasonKey));
+      void f?.destroy().catch(() => undefined);
+      void fetch("/api/avatar/video/end", { method: "POST" }).catch(() => undefined);
       try {
         setView(await call("/api/avatar/state", undefined, "GET"));
       } catch {
         /* keep current view */
+      } finally {
+        fallingBack.current = false;
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [call, view.lang],
   );
 
-  async function startVideo() {
+  async function startVideo(fromStart = false) {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
+      if (fromStart) await call("/api/avatar/lang", { lang: view.lang });
       const r = await call("/api/avatar/video/start", { lang: view.lang });
       setMode("video");
       const { default: Daily } = await import("@daily-co/daily-js");
-      await new Promise((ok) => setTimeout(ok, 0));
+      for (let i = 0; i < 50 && !videoRef.current; i++) await new Promise((ok) => setTimeout(ok, 20)); // wait for the video area to render
       const frame = Daily.createFrame(videoRef.current!, {
         showLeaveButton: true,
         iframeStyle: { width: "100%", height: "100%", border: "0", borderRadius: "14px" },
       }) as unknown as CallFrame;
       frameRef.current = frame;
-      frame.on("left-meeting", () => void fallback("av.videoEnded"));
+      // Watchdog: if the avatar call has not connected within 20 s, continue by text instead of waiting.
+      const watchdog = setTimeout(() => void fallback("av.videoFailed"), 20_000);
+      frame.on("joined-meeting", () => clearTimeout(watchdog));
+      frame.on("left-meeting", () => {
+        clearTimeout(watchdog);
+        void fallback("av.videoEnded");
+      });
       frame.on("error", () => void fallback("av.videoFailed"));
       frame.on("camera-error", () => void fallback("av.videoFailed"));
       await frame.join({ url: r.conversationUrl!, token: r.meetingToken });
@@ -182,9 +195,20 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
           <h1 id="av-start" style={{ fontSize: "1.4rem" }}>{t("av.startTitle")}</h1>
           <p>{t("av.startBody")}</p>
           <p className="notice small">{t("av.disclosure")}</p>
-          <div className="row">
-            <button className="btn" onClick={() => start(view.lang)} disabled={busy}>{t("av.startText")}</button>
-          </div>
+          {videoAvailable ? (
+            <div className="stack">
+              <button className="btn" style={{ fontSize: "1.1rem", padding: "14px 22px" }} onClick={() => startVideo(true)} disabled={busy}>
+                🎥 {t("av.startVideoPrimary")}
+              </button>
+              <p className="small muted">{t("av.permissionHint")}</p>
+              <button className="btn ghost" onClick={() => start(view.lang)} disabled={busy}>{t("av.startTextSecondary")}</button>
+            </div>
+          ) : (
+            <div className="stack">
+              <button className="btn" onClick={() => start(view.lang)} disabled={busy}>{t("av.startText")}</button>
+              <p className="notice warn small">{t("av.videoOffPresenter")}</p>
+            </div>
+          )}
           <p className="small muted">{t("av.emergency")}</p>
         </section>
       )}
@@ -204,7 +228,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
             </div>
             <div className="row">
               {mode === "text" && videoAvailable && !done && (
-                <button className="btn secondary" onClick={startVideo} disabled={busy}>{t("av.startVideo")}</button>
+                <button className="btn" onClick={() => startVideo()} disabled={busy}>🎥 {t("av.startVideo")}</button>
               )}
               {mode === "video" && <button className="btn secondary" onClick={stopVideo}>{t("av.switchToText")}</button>}
               {!done && <button className="btn ghost" onClick={() => setShowPhotos((x) => !x)} aria-expanded={showPhotos}>{photoSent ? t("av.photoChange") : t("av.photoAdd")}</button>}
