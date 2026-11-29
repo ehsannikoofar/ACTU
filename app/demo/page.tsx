@@ -10,6 +10,7 @@ import { getSession, validToken } from "@/lib/session";
 import { enrollmentState, getState } from "@/lib/store";
 import { WriteBadge } from "../components";
 import { DemoControls } from "./controls";
+import { usageThisMonth } from "@/lib/tavus/client";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +60,19 @@ export default async function Demo() {
           </ul>
         </section>
       </div>
+      <section className="card" aria-labelledby="tavus-h">
+        <h2 id="tavus-h">{t("demo.tavus")}</h2>
+        {(() => {
+          const u = usageThisMonth();
+          return (
+            <p>
+              {t("demo.tavusUsage", { minutes: u.minutes, sessions: u.sessions })}{" "}
+              <span className={`badge ${u.minutes >= 20 ? "danger" : u.minutes >= 12 ? "warn" : "ok"}`}>{t("demo.tavusLeft", { left: Math.max(0, Math.round((25 - u.minutes) * 10) / 10) })}</span>
+            </p>
+          );
+        })()}
+        <p className="small muted">{t("demo.tavusHelp")}</p>
+      </section>
       <section className="card" aria-labelledby="script-h">
         <h2 id="script-h">{t("demo.script")}</h2>
         <ol>

@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "images": "python3 scripts/make_wound_images.py",
-    "check:epic": "node --env-file=.env scripts/check-epic.mjs"
+    "check:epic": "node --env-file=.env scripts/check-epic.mjs",
+    "tavus:setup": "node --env-file=.env scripts/tavus-setup.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",

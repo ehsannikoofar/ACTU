@@ -13,7 +13,8 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Frame-Options", value: "DENY" },
           // Camera + microphone are used by the patient call screen on this origin only.
-          { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=()" },
+          // The Tavus avatar (Agent 3) runs in a Daily iframe on tavus.daily.co and needs camera + microphone.
+          { key: "Permissions-Policy", value: 'camera=(self "https://tavus.daily.co"), microphone=(self "https://tavus.daily.co"), autoplay=(self "https://tavus.daily.co"), display-capture=(), geolocation=()' },
         ],
       },
     ];

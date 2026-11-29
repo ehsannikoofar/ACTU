@@ -135,6 +135,35 @@ Reset with **Reset demo** (the audit log on disk is kept).
 
 ---
 
+## 5b. V2: Agent 3, the AI virtual assistant (avatar)
+
+Patients who don't want to fill out the form can **talk** to "Alex", an AI assistant, instead. Alex asks the same 10 questions (one **FHIR Questionnaire** shared by every channel), reads the answers back for confirmation and submits them. The result is the same FHIR `QuestionnaireResponse` as the form, and it goes to the worklist, Agent 2 and the APN decision note. Alex says it is an AI, not a nurse or doctor, and an **"AI Assistant"** badge is always on screen. Design and verified Tavus facts: `docs/agent3-design.md`.
+
+**Try it in text mode (needs only `ANTHROPIC_API_KEY`):**
+1. Demo controls → **Reset demo** → **Jump to V−72 h**.
+2. **Patient phones** → a MyChart patient → the message now has two links. Click **"Prefer to talk instead of filling out the form? Chat with our virtual assistant."**
+3. Choose English/Français → **Start** → answer by typing or with Yes/No. Add a photo with the photo button. Confirm the read-back.
+4. The worklist shows the patient as screened, *via the AI virtual assistant*. Run Agent 2 as usual.
+
+Each assistant link works **once** and expires at the visit (max 72 h). Reopening it shows a friendly page with the contact number (`ACTU_CONTACT_PHONE`).
+
+**Video avatar (Tavus CVI, Free plan: 25 min/month, 1 call at a time).** Set it up only when text mode works, to save minutes.
+1. In `.env`: `TAVUS_API_KEY`, `TAVUS_FACE_ID` (see design §8), `TAVUS_LLM_SHARED_SECRET`.
+2. Tavus calls our Claude endpoint from its cloud, so the app needs a **public https address**. A free Cloudflare quick tunnel is the easiest:
+   ```bash
+   brew install cloudflared
+   ```
+   ```bash
+   cloudflared tunnel --url http://localhost:3000
+   ```
+   Copy the `https://….trycloudflare.com` address into `PUBLIC_BASE_URL` in `.env`. The address changes each time the tunnel restarts.
+3. Create or update the avatar's PAL (Tavus's name for a persona), then restart the app:
+   ```bash
+   npm run tavus:setup
+   ```
+   Put the printed `TAVUS_PAL_ID` in `.env`.
+4. On the assistant page, click **Talk by video**. If video fails, drops, or the minutes run out, the page switches to text automatically and keeps the answers. Minutes used are shown on **Demo controls**.
+
 ## 6. What is real vs simulated
 
 | Capability | Status |
@@ -158,6 +187,7 @@ Reset with **Reset demo** (the audit log on disk is kept).
 - **Not yet run end-to-end with live Epic or Claude** in this build environment (no client IDs or API key available here). Pathway logic, UI and APIs are tested; first live run may surface Epic/Claude behaviour to adjust.
 - **Clinical thresholds need sign-off**: Suitability Index weights (30/30/20/10/10, owner-approved for the demo), photo-finding threshold 0.5, glycemia flag (HbA1c > 7.0 %, glucose > 10.0 mmol/L in 14 d, coded hyperglycemia, no HbA1c in 6 months) — see `lib/pathway/clinical-config.ts`.
 - **Speech recognition** uses the browser's Web Speech API; in Chrome, audio is processed by Google's speech service. Use synthetic speech only. Typed input and Yes/No buttons always work.
+- **Agent 3:** the knowledge base (`lib/avatar/kb.ts`) and fixed safety texts (`lib/avatar/messages.ts`) need sign-off. The Tavus Free-plan faces don't include scrubs (custom faces need a paid plan). French uses Tavus's standard French voice (no Canadian accent). The video avatar needs a public tunnel to your laptop. Tavus processes the conversation audio, which is fine for synthetic data only.
 - Single-process file store (`data/`), in-memory sessions (restart = sign in again). Fine for a laptop demo, not for production.
 - The AI never applies a decision; it can still be wrong. AI wound assessment in the literature misses findings (report §8.3).
 

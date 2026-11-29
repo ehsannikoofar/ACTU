@@ -11,6 +11,12 @@ function looksConfigured(v: string): boolean {
   return v !== "" && !v.startsWith("replace-with");
 }
 
+/** Env value, or "" when it is still the .env.example placeholder. */
+function real(name: string): string {
+  const v = env(name);
+  return looksConfigured(v) ? v : "";
+}
+
 export const config = {
   appBaseUrl: env("APP_BASE_URL", "http://localhost:3000").replace(/\/$/, ""),
   epic: {
@@ -25,6 +31,16 @@ export const config = {
   dataSource: (env("DATA_SOURCE", "epic") === "offline" ? "offline" : "epic") as
     | "epic"
     | "offline",
+  /** Shown on expired-link pages and spoken by the avatar. ⚠ Placeholder until the owner provides the real number. */
+  actuContactPhone: real("ACTU_CONTACT_PHONE") || "the ACTU (number to be confirmed)",
+  publicBaseUrl: real("PUBLIC_BASE_URL").replace(/\/$/, ""),
+  tavus: {
+    apiKey: real("TAVUS_API_KEY"),
+    palId: real("TAVUS_PAL_ID"),
+    faceId: env("TAVUS_FACE_ID", "rc6fedbe63ea"),
+    llmSharedSecret: real("TAVUS_LLM_SHARED_SECRET"),
+    maxCallSeconds: Number(env("AVATAR_MAX_CALL_SECONDS", "480")),
+  },
   claude: {
     model: env("CLAUDE_MODEL", "claude-opus-5-5"),
     configured: looksConfigured(env("ANTHROPIC_API_KEY")),

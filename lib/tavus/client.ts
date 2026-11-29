@@ -1,0 +1,89 @@
+// Tavus CVI client (docs.tavus.io, verified 2026-11-29): conversations for Agent 3 + minute-usage log.
+import "server-only";
+import fs from "node:fs";
+import path from "node:path";
+import { config } from "@/lib/config";
+
+const API = "https://tavusapi.com/v2";
+const USAGE_FILE = path.join(process.cwd(), "data", "tavus-usage.jsonl");
+
+export class TavusError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function tavus<T>(pathPart: string, init: RequestInit): Promise<T> {
+  if (!config.tavus.apiKey) throw new TavusError(0, "TAVUS_API_KEY is not configured");
+  const res = await fetch(`${API}${pathPart}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", "x-api-key": config.tavus.apiKey, ...init.headers },
+    cache: "no-store",
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let msg = text.slice(0, 300);
+    try {
+      const j = JSON.parse(text) as { error?: string; message?: string };
+      msg = j.error ?? j.message ?? msg;
+    } catch {
+      /* keep raw */
+    }
+    throw new TavusError(res.status, msg);
+  }
+  return (text ? JSON.parse(text) : {}) as T;
+}
+
+export interface CreatedConversation { conversation_id: string; conversation_url: string; meeting_token?: string; status: string }
+
+/** The opaque marker our LLM endpoint uses to find the avatar session (no PHI). */
+export const sessionMarker = (sessionId: string) => `ACTU-SESSION:${sessionId}`;
+
+export function createConversation(params: { sessionId: string; lang: "en" | "fr"; greeting: string }): Promise<CreatedConversation> {
+  return tavus<CreatedConversation>("/conversations", {
+    method: "POST",
+    body: JSON.stringify({
+      pal_id: config.tavus.palId,
+      face_id: config.tavus.faceId || undefined,
+      conversation_name: `ACTU virtual assistant ${params.sessionId.slice(0, 6)}`,
+      conversational_context: `${sessionMarker(params.sessionId)}\nThe backend manages the questionnaire state for this session.`,
+      custom_greeting: params.greeting,
+      require_auth: true,
+      properties: {
+        max_call_duration: config.tavus.maxCallSeconds,
+        participant_left_timeout: 20,
+        participant_absent_timeout: 90,
+        enable_closed_captions: true,
+        languages: params.lang === "fr" ? ["fr", "en"] : ["en", "fr"],
+      },
+    }),
+  });
+}
+
+export function endConversation(conversationId: string): Promise<unknown> {
+  return tavus(`/conversations/${encodeURIComponent(conversationId)}/end`, { method: "POST" });
+}
+
+export function logUsage(entry: { conversationId: string; startedAt: string; endedAt: string; seconds: number }): void {
+  fs.mkdirSync(path.dirname(USAGE_FILE), { recursive: true });
+  fs.appendFileSync(USAGE_FILE, JSON.stringify(entry) + "\n");
+}
+
+/** Approximate minutes used this calendar month (wall-clock connect→disconnect as measured by the app). */
+export function usageThisMonth(): { sessions: number; minutes: number } {
+  try {
+    const month = new Date().toISOString().slice(0, 7);
+    const rows = fs
+      .readFileSync(USAGE_FILE, "utf8")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { startedAt: string; seconds: number })
+      .filter((r) => r.startedAt.startsWith(month));
+    // Tavus bills in 6-second increments with a 30-second minimum per conversation.
+    const billed = rows.reduce((s, r) => s + Math.max(30, Math.ceil(r.seconds / 6) * 6), 0);
+    return { sessions: rows.length, minutes: Math.round((billed / 60) * 10) / 10 };
+  } catch {
+    return { sessions: 0, minutes: 0 };
+  }
+}

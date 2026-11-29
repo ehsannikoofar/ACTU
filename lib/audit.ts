@@ -9,7 +9,7 @@ const FILE = path.join(process.cwd(), "data", "audit.jsonl");
 export type Actor =
   | { kind: "clinician"; id: string } // Practitioner FHIR id or Epic user id
   | { kind: "patient"; enrollmentId: string }
-  | { kind: "agent"; name: "outreach" | "decision-assistant" }
+  | { kind: "agent"; name: "outreach" | "decision-assistant" | "virtual-assistant" }
   | { kind: "system" };
 
 export interface AuditEntry {

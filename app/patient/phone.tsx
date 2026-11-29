@@ -4,6 +4,9 @@ import type { Enrollment } from "@/lib/demo/cohort";
 import { type Lang, formatDateTime } from "@/lib/i18n";
 import type { OutreachStatus } from "@/lib/pathway/outreach";
 import type { EnrollmentState } from "@/lib/store";
+import { getState } from "@/lib/store";
+import { messagesFor } from "@/lib/avatar/store";
+import { hashToken } from "@/lib/avatar/link-core";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -36,6 +39,7 @@ export function Phone({ e, name, status, st, visit, t, lang, children }: {
           <div className="notif new">
             <strong>{t("ph.reminderTitle")}</strong>
             <p className="small">{t("ph.reminderBody")}</p>
+            <MessageLinks e={e} kind="reminder" t={t} />
             <span className="small muted">{formatDateTime(reminder.at, lang)}</span>
           </div>
         )}
@@ -43,6 +47,7 @@ export function Phone({ e, name, status, st, visit, t, lang, children }: {
           <div className={`notif ${status.stage === "completed" ? "" : "new"}`}>
             <strong>{t("ph.inviteTitle")}</strong>
             <p className="small">{t("ph.inviteBody")}</p>
+            <MessageLinks e={e} kind="invite" t={t} />
             <span className="small muted">{formatDateTime(invite.at, lang)}</span>
           </div>
         )}
@@ -56,5 +61,25 @@ export function Phone({ e, name, status, st, visit, t, lang, children }: {
         {children}
       </div>
     </section>
+  );
+}
+
+/** The two links in the simulated MyChart message: the form, and the optional single-use assistant link. */
+function MessageLinks({ e, kind, t }: { e: Enrollment; kind: "invite" | "reminder"; t: T }) {
+  const msg = [...messagesFor(e.id)].reverse().find((m) => m.kind === kind);
+  if (!msg) return null;
+  const token = msg.avatarLink?.split("/").pop() ?? "";
+  const used = token ? Boolean(getState().avatarLinks?.[hashToken(token)]?.usedAt) : false;
+  return (
+    <div className="stack" style={{ margin: "6px 0" }}>
+      <Link className="small" style={{ display: "block" }} href={msg.questionnaireLink}>{t("ph.formLink")}</Link>
+      {msg.avatarLink &&
+        (used ? (
+          <span className="small muted" style={{ display: "block" }}>{t("ph.avatarLinkUsed")}</span>
+        ) : (
+          // Plain <a>, never <Link>: Next.js would prefetch it and consume the single-use token.
+          <a className="small" style={{ display: "block" }} href={msg.avatarLink} rel="nofollow noreferrer">{t("ph.avatarLink")}</a>
+        ))}
+    </div>
   );
 }

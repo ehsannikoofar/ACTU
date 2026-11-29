@@ -1,0 +1,266 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+type Lang = "en" | "fr";
+interface View {
+  lang: Lang;
+  phase: "collecting" | "confirming" | "submitted" | "ended";
+  answered: number;
+  turns: { role: "assistant" | "patient" | "system"; text: string; via: "text" | "video" }[];
+  video: { active: boolean } | null;
+}
+type Dict = Record<string, string>;
+
+// Minimal shape of the daily-js call frame we use.
+interface CallFrame {
+  join(o: { url: string; token?: string }): Promise<unknown>;
+  leave(): Promise<unknown>;
+  destroy(): Promise<void>;
+  on(ev: string, cb: (e?: unknown) => void): CallFrame;
+}
+
+export function AssistantClient({ initial, dicts, photos, videoAvailable, total }: { initial: View; dicts: Record<Lang, Dict>; photos: string[]; videoAvailable: boolean; total: number }) {
+  const [view, setView] = useState<View>(initial);
+  const [mode, setMode] = useState<"start" | "text" | "video">(initial.turns.length ? "text" : "start");
+  const [busy, setBusy] = useState(false);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [showPhotos, setShowPhotos] = useState(false);
+  const [photoSent, setPhotoSent] = useState<string | null>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<CallFrame | null>(null);
+  const t = (k: string, vars?: Record<string, string | number>) => {
+    let s = dicts[view.lang][k] ?? dicts.en[k] ?? k;
+    if (vars) for (const [a, b] of Object.entries(vars)) s = s.replaceAll(`{${a}}`, String(b));
+    return s;
+  };
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [view.turns.length]);
+
+  const call = useCallback(async (url: string, body?: unknown, method = "POST") => {
+    const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((j as { error?: string }).error ?? `HTTP ${res.status}`);
+    return j as View & { submitted?: boolean; conversationUrl?: string; meetingToken?: string };
+  }, []);
+
+  async function start(lang: Lang) {
+    setBusy(true);
+    setError(null);
+    try {
+      setView(await call("/api/avatar/start", { lang }));
+      setMode("text");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function switchLang(lang: Lang) {
+    if (lang === view.lang) return;
+    try {
+      setView(await call("/api/avatar/lang", { lang }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "error");
+    }
+  }
+
+  async function send(text: string) {
+    const v = text.trim();
+    if (!v || busy) return;
+    setBusy(true);
+    setError(null);
+    setView((x) => ({ ...x, turns: [...x.turns, { role: "patient", text: v, via: "text" }] }));
+    setInput("");
+    try {
+      setView(await call("/api/avatar/text", { text: v }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addPhoto(p: string) {
+    try {
+      await call("/api/avatar/photo", { syntheticPhoto: p });
+      setPhotoSent(p);
+      setShowPhotos(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "error");
+    }
+  }
+
+  // ---------- Video (Tavus CVI via daily-js) with automatic fallback to text ----------
+  const fallback = useCallback(
+    async (reasonKey: string) => {
+      const f = frameRef.current;
+      frameRef.current = null;
+      if (f) await f.destroy().catch(() => undefined);
+      await fetch("/api/avatar/video/end", { method: "POST" }).catch(() => undefined);
+      setMode("text");
+      setNotice(t(reasonKey));
+      try {
+        setView(await call("/api/avatar/state", undefined, "GET"));
+      } catch {
+        /* keep current view */
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [call, view.lang],
+  );
+
+  async function startVideo() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const r = await call("/api/avatar/video/start", { lang: view.lang });
+      setMode("video");
+      const { default: Daily } = await import("@daily-co/daily-js");
+      await new Promise((ok) => setTimeout(ok, 0));
+      const frame = Daily.createFrame(videoRef.current!, {
+        showLeaveButton: true,
+        iframeStyle: { width: "100%", height: "100%", border: "0", borderRadius: "14px" },
+      }) as unknown as CallFrame;
+      frameRef.current = frame;
+      frame.on("left-meeting", () => void fallback("av.videoEnded"));
+      frame.on("error", () => void fallback("av.videoFailed"));
+      frame.on("camera-error", () => void fallback("av.videoFailed"));
+      await frame.join({ url: r.conversationUrl!, token: r.meetingToken });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      await fallback(/minute|quota|limit|concurren|402|429/i.test(msg) ? "av.videoNoMinutes" : "av.videoFailed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stopVideo() {
+    await fallback("av.videoStopped");
+  }
+
+  // Live captions while in video: poll the shared server-side transcript.
+  useEffect(() => {
+    if (mode !== "video") return;
+    const id = setInterval(async () => {
+      try {
+        const v = await call("/api/avatar/state", undefined, "GET");
+        setView(v);
+        if (v.phase === "submitted") void fallback("av.videoDoneSubmitted");
+      } catch {
+        /* transient */
+      }
+    }, 1500);
+    return () => clearInterval(id);
+  }, [mode, call, fallback]);
+
+  useEffect(() => () => void frameRef.current?.destroy(), []);
+
+  const done = view.phase === "submitted";
+  return (
+    <div className="stack" lang={view.lang === "fr" ? "fr-CA" : "en-CA"}>
+      <div className="av-bar" role="region" aria-label={t("av.identity")}>
+        <span className="badge info av-ai" aria-label={t("av.aiBadgeLong")}>🤖 {t("av.aiBadge")}</span>
+        <strong>{t("av.name")}</strong>
+        <span className="row" role="group" aria-label={t("av.language")} style={{ marginLeft: "auto" }}>
+          {(["en", "fr"] as Lang[]).map((l) => (
+            <button key={l} type="button" className={`btn small ${view.lang === l ? "" : "ghost"}`} aria-pressed={view.lang === l} onClick={() => (mode === "start" ? setView((x) => ({ ...x, lang: l })) : switchLang(l))} lang={l}>
+              {l === "en" ? "English" : "Français"}
+            </button>
+          ))}
+        </span>
+      </div>
+
+      {mode === "start" && (
+        <section className="card stack" aria-labelledby="av-start">
+          <h1 id="av-start" style={{ fontSize: "1.4rem" }}>{t("av.startTitle")}</h1>
+          <p>{t("av.startBody")}</p>
+          <p className="notice small">{t("av.disclosure")}</p>
+          <div className="row">
+            <button className="btn" onClick={() => start(view.lang)} disabled={busy}>{t("av.startText")}</button>
+          </div>
+          <p className="small muted">{t("av.emergency")}</p>
+        </section>
+      )}
+
+      {mode !== "start" && (
+        <div className="av-grid">
+          <section className="card stack" aria-labelledby="av-video-h">
+            <h2 id="av-video-h" className="sr-only">{t("av.videoArea")}</h2>
+            <div className="av-video" ref={videoRef}>
+              {mode !== "video" && (
+                <div className="av-placeholder">
+                  <div aria-hidden="true" style={{ fontSize: 48 }}>💬</div>
+                  <p>{t("av.textModeOn")}</p>
+                </div>
+              )}
+              <span className="av-overlay badge info" aria-hidden="true">🤖 {t("av.aiBadge")}</span>
+            </div>
+            <div className="row">
+              {mode === "text" && videoAvailable && !done && (
+                <button className="btn secondary" onClick={startVideo} disabled={busy}>{t("av.startVideo")}</button>
+              )}
+              {mode === "video" && <button className="btn secondary" onClick={stopVideo}>{t("av.switchToText")}</button>}
+              {!done && <button className="btn ghost" onClick={() => setShowPhotos((x) => !x)} aria-expanded={showPhotos}>{photoSent ? t("av.photoChange") : t("av.photoAdd")}</button>}
+            </div>
+            {!videoAvailable && <p className="small muted">{t("av.videoUnavailable")}</p>}
+            {showPhotos && (
+              <fieldset>
+                <legend>{t("av.photoLegend")}</legend>
+                <p className="small muted">{t("av.photoHelp")}</p>
+                <div className="row">
+                  {photos.map((p) => (
+                    <button key={p} type="button" className="choice" style={{ padding: 4 }} onClick={() => addPhoto(p)} aria-label={t(`photo.${p}`)}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/synthetic/${p}`} alt="" width={72} height={72} style={{ objectFit: "cover", borderRadius: 6 }} />
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {photoSent && <p className="small">{t("av.photoSent", { name: t(`photo.${photoSent}`) })}</p>}
+            <p className="small muted" aria-live="polite">{t("av.progress", { n: view.answered, total })}</p>
+          </section>
+
+          <section className="card stack" aria-labelledby="av-captions-h">
+            <h2 id="av-captions-h" style={{ fontSize: "1rem" }}>{t("av.captions")}</h2>
+            <div ref={logRef} className="transcript" role="log" aria-live="polite" aria-label={t("av.captions")}>
+              {view.turns.map((x, i) => (
+                <div key={i} className={`bubble ${x.role === "assistant" ? "agent" : "patient"}`}>
+                  <span className="who">{x.role === "assistant" ? `${t("av.name")} · ${t("av.aiBadge")}` : t("av.you")}</span>
+                  {x.text}
+                </div>
+              ))}
+              {busy && mode === "text" && <div className="bubble agent"><span className="who">{t("av.name")}</span>…</div>}
+            </div>
+            {mode === "text" && !done && (
+              <>
+                <div className="row">
+                  <button className="btn secondary" onClick={() => send(t("av.yes"))} disabled={busy}>{t("av.yes")}</button>
+                  <button className="btn secondary" onClick={() => send(t("av.no"))} disabled={busy}>{t("av.no")}</button>
+                </div>
+                <form className="row" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+                  <label htmlFor="av-input" className="sr-only">{t("av.typeLabel")}</label>
+                  <input id="av-input" type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder={t("av.typePlaceholder")} autoComplete="off" style={{ flex: 1 }} />
+                  <button className="btn" type="submit" disabled={busy || !input.trim()}>{t("av.send")}</button>
+                </form>
+              </>
+            )}
+            {mode === "video" && <p className="small muted">{t("av.videoTip")}</p>}
+            {done && <p className="notice ok" role="status">{t("av.submitted")}</p>}
+          </section>
+        </div>
+      )}
+
+      <div role="status" aria-live="polite">{notice && <p className="notice warn">{notice}</p>}</div>
+      {error && <p className="notice danger" role="alert">{error}</p>}
+      <p className="small muted">{t("av.footer")}</p>
+    </div>
+  );
+}

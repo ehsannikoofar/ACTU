@@ -1,0 +1,41 @@
+import { NextResponse } from "next/server";
+import { audit } from "@/lib/audit";
+import { config } from "@/lib/config";
+import { requireAvatarSession } from "@/lib/avatar/guard";
+import { greeting, resumeGreeting } from "@/lib/avatar/messages";
+import { updateSession } from "@/lib/avatar/store";
+import { isLang } from "@/lib/i18n";
+import { TavusError, createConversation, endConversation, logUsage } from "@/lib/tavus/client";
+
+// Starts the Tavus video avatar for this patient's session. Only on an explicit click (saves minutes).
+export async function POST(req: Request) {
+  const g = await requireAvatarSession(req);
+  if (!g.ok) return g.res;
+  if (!(config.tavus.apiKey && config.tavus.palId && config.publicBaseUrl && config.tavus.llmSharedSecret)) {
+    return NextResponse.json({ error: "Video is not configured" }, { status: 503 });
+  }
+  const body = (await req.json().catch(() => ({}))) as { lang?: string };
+  const lang = isLang(body.lang) ? body.lang : g.session.lang;
+  // Free plan: one concurrent stream — close any previous call from this session first.
+  if (g.session.video && !g.session.video.endedAt) {
+    await endConversation(g.session.video.conversationId).catch(() => undefined);
+  }
+  const text = g.session.turns.length ? resumeGreeting(lang) : greeting(lang);
+  try {
+    const conv = await createConversation({ sessionId: g.session.id, lang, greeting: text });
+    const startedAt = new Date().toISOString(); // real wall-clock time (minutes are billed in real time)
+    updateSession(g.session.id, (x) => {
+      if (x.video && !x.video.endedAt) logUsage({ conversationId: x.video.conversationId, startedAt: x.video.startedAt, endedAt: startedAt, seconds: Math.round((Date.parse(startedAt) - Date.parse(x.video.startedAt)) / 1000) });
+      x.lang = lang;
+      x.greeted = true;
+      x.video = { conversationId: conv.conversation_id, startedAt, endedAt: null, seconds: null };
+      x.turns.push({ role: "assistant", text, at: startedAt, via: "video" });
+    });
+    audit({ actor: { kind: "agent", name: "virtual-assistant" }, action: "avatar.video_started", enrollmentId: g.session.enrollmentId });
+    return NextResponse.json({ conversationUrl: conv.conversation_url, meetingToken: conv.meeting_token });
+  } catch (e) {
+    const status = e instanceof TavusError ? e.status : 0;
+    audit({ actor: { kind: "agent", name: "virtual-assistant" }, action: "avatar.video_failed", enrollmentId: g.session.enrollmentId, detail: { status } });
+    return NextResponse.json({ error: e instanceof Error ? `Tavus ${status}: ${e.message}` : "Tavus error" }, { status: 502 });
+  }
+}
