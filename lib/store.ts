@@ -25,8 +25,10 @@ export interface CallTurn { role: "agent" | "patient"; text: string; at: string 
 export interface EnrollmentState {
   events: OutreachEvent[];
   answers: Answers | null;
-  answersSource?: "mychart" | "call";
-  photo: { file: string; source: "mychart" | "call"; at: string } | null;
+  answersSource?: "mychart" | "call" | "avatar";
+  /** FHIR QuestionnaireResponse (lib/fhir/questionnaire.ts) — identical across channels; kept in the app (Epic does not accept it, V1 audit B3). */
+  questionnaireResponse?: unknown | null;
+  photo: { file: string; source: "mychart" | "call" | "avatar"; at: string } | null;
   call: { id: string; turns: CallTurn[]; video: boolean | null; lang: "en" | "fr"; draft: Answers; photoCaptured: boolean; ended: boolean } | null;
   assistant: unknown | null; // AssistantResult (lib/agents/assistant.ts)
   decision: { route: RouteOption; note: string; by: string; at: string } | null;
@@ -34,9 +36,48 @@ export interface EnrollmentState {
   writes: WriteRecord[];
 }
 
+/** Agent 3: a single-use patient link. Only the SHA-256 of the token is stored. */
+export interface AvatarLink {
+  tokenHash: string;
+  enrollmentId: string;
+  questionnaire: string; // canonical
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  sessionId: string | null;
+}
+
+export interface AvatarTurn { role: "assistant" | "patient" | "system"; text: string; at: string; via: "text" | "video" }
+
+export type AvatarPhase = "collecting" | "confirming" | "submitted" | "ended";
+
+/** Agent 3: one avatar conversation (shared by text and video modes). */
+export interface AvatarSession {
+  id: string; // opaque; also used as the Tavus session marker
+  cookieHash: string; // SHA-256 of the browser cookie value
+  enrollmentId: string;
+  lang: "en" | "fr";
+  phase: AvatarPhase;
+  draft: Answers;
+  turns: AvatarTurn[];
+  redFlagAcknowledged: boolean;
+  greeted: boolean;
+  createdAt: string;
+  expiresAt: string;
+  video: { conversationId: string; startedAt: string; endedAt: string | null; seconds: number | null } | null;
+  lastLlmRequestKey?: string; // de-duplicates repeated Tavus requests for the same user turn
+  lastReply?: string;
+}
+
+/** Simulated MyChart message (Epic has no outbound messaging API for third-party apps). */
+export interface SimulatedMessage { at: string; kind: "invite" | "reminder"; questionnaireLink: string; avatarLink: string | null }
+
 export interface AppState {
   demo: { startedAt: string; clockOffsetMs: number };
   enrollments: Record<string, EnrollmentState>;
+  avatarLinks?: Record<string, AvatarLink>; // key = tokenHash
+  avatarSessions?: Record<string, AvatarSession>; // key = session id
+  messages?: Record<string, SimulatedMessage[]>; // key = enrollment id
 }
 
 export function emptyEnrollment(): EnrollmentState {

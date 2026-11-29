@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
+    "@daily-co/daily-js": "0.94.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "next": "16.4.6",
     "react": "19.3.1",

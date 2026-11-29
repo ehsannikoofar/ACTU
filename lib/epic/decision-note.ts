@@ -12,8 +12,8 @@ export interface DecisionNoteInput {
   apnNote: string;
   decidedAt: string;
   answers: Answers | null;
-  answersSource: "mychart" | "call" | null;
-  photoSource: "mychart" | "call" | null;
+  answersSource: "mychart" | "call" | "avatar" | null;
+  photoSource: "mychart" | "call" | "avatar" | null;
   assistant: {
     suitability: Pick<SuitabilityResult, "score" | "components" | "flags" | "options">;
     photo: { usable: boolean; description: string; findings: Record<PhotoFindingKey, { present: boolean; confidence: number }> } | null;
@@ -23,7 +23,7 @@ export interface DecisionNoteInput {
   labels: Record<string, string>;
 }
 
-const SOURCE: Record<"mychart" | "call", string> = { mychart: "MyChart (patient self-report)", call: "outreach agent call" };
+const SOURCE: Record<"mychart" | "call" | "avatar", string> = { mychart: "MyChart (patient self-report)", call: "outreach agent call", avatar: "AI virtual assistant (Agent 3)" };
 
 function flagLine(f: Flag, L: Record<string, string>): string {
   switch (f.kind) {

@@ -309,6 +309,7 @@
  "si.step3": "URL de lancement :",
  "si.step4": "Cliquez sur Launch. Vous arrivez sur la liste de travail, connecté.",
  "si.title": "Connexion du clinicien",
+ "source.avatar": "l'assistant virtuel IA (agent 3)",
  "source.call": "l'appel de l'agent de liaison",
  "source.mychart": "MyChart (déclaration du patient)",
  "stage.awaiting_call": "Appel à venir (sans MyChart)",

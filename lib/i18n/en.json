@@ -309,6 +309,7 @@
  "si.step3": "Launch URL:",
  "si.step4": "Click Launch. You arrive on the worklist, signed in.",
  "si.title": "Clinician sign-in",
+ "source.avatar": "the AI virtual assistant (Agent 3)",
  "source.call": "the outreach agent's call",
  "source.mychart": "MyChart (patient self-report)",
  "stage.awaiting_call": "Awaiting call (no MyChart)",

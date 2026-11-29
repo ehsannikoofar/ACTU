@@ -8,6 +8,8 @@ import { config } from "@/lib/config";
 import { COHORT, type Enrollment, SYNTHETIC_PHOTOS, enrollmentById, procedureDate, visitAt } from "@/lib/demo/cohort";
 import { type FhirSource, type Resource, fhirSource, patientName } from "@/lib/epic/fhir";
 import { clinicalNote } from "@/lib/epic/resources";
+import { fhirQuestionnaireResponse } from "@/lib/fhir/questionnaire";
+import { recordSimulatedMessage } from "@/lib/avatar/store";
 import { writeToEpic } from "@/lib/epic/writer";
 import { DICTS } from "@/lib/i18n";
 import type { AssistantResult } from "@/lib/agents/assistant";
@@ -35,6 +37,8 @@ export function syncOutreach(): void {
     for (const action of status.dueActions) {
       const type = action === "send_invite" ? "invite_sent" : "reminder_sent";
       update(() => st.events.push({ type, at: t.toISOString(), channel: "mychart" }));
+      // V2: the simulated MyChart message carries the questionnaire link and a single-use avatar link (Agent 3).
+      recordSimulatedMessage(e.id, type === "invite_sent" ? "invite" : "reminder", true);
       audit({ actor: { kind: "agent", name: "outreach" }, action: `outreach.${type}`, enrollmentId: e.id, demoAt: t.toISOString(), detail: { channel: "mychart-simulated" } });
     }
   }
@@ -128,7 +132,7 @@ export function savePhotoFromDataUrl(enrollmentId: string, dataUrl: string): str
 export async function recordScreening(params: {
   enrollmentId: string;
   answers: Answers;
-  source: "mychart" | "call";
+  source: "mychart" | "call" | "avatar";
   actor: Actor;
 }): Promise<void> {
   const e = enrollmentById(params.enrollmentId)!;
@@ -137,8 +141,15 @@ export async function recordScreening(params: {
     const st = enrollmentState(e.id);
     st.answers = params.answers;
     st.answersSource = params.source;
+    // Same FHIR QuestionnaireResponse for every channel (form / Agent 1 call / Agent 3 avatar).
+    st.questionnaireResponse = fhirQuestionnaireResponse({
+      patientId: e.fhirPatientId,
+      answers: params.answers,
+      authored: at,
+      channel: params.source === "mychart" ? "form" : params.source,
+    });
     st.assistant = null; // new evidence → assistant must re-run
-    st.events.push({ type: params.source === "mychart" ? "questionnaire_submitted" : "call_completed", at, channel: params.source });
+    st.events.push({ type: params.source === "call" ? "call_completed" : "questionnaire_submitted", at, channel: params.source });
   });
   audit({ actor: params.actor, action: "screening.recorded", enrollmentId: e.id, demoAt: at, detail: { source: params.source } });
 }

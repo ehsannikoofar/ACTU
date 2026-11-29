@@ -11,7 +11,7 @@ export type OutreachEventType =
   | "call_unreached"
   | "questionnaire_submitted";
 
-export interface OutreachEvent { type: OutreachEventType; at: string; channel?: "mychart" | "call" }
+export interface OutreachEvent { type: OutreachEventType; at: string; channel?: "mychart" | "call" | "avatar" }
 
 export type Stage =
   | "scheduled" // before V−72h
