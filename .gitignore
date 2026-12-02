@@ -18,3 +18,6 @@ references/
 .DS_Store
 npm-debug.log*
 coverage/
+
+# Presenter backup recording (local only)
+public/demo/*.mp4

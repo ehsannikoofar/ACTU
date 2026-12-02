@@ -43,6 +43,8 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
   const v = visitAt(s.demo.startedAt);
   const status = outreachStatus(v, st.events, e.mychartUser !== null, now());
   const a = st.assistant as AssistantResult | null;
+  // V3 · F1 shadow mode: the APN decides first; the AI's view is revealed only after the decision.
+  const shadowHidden = Boolean(getState().demo.shadowMode) && !st.decision;
   const age = patient?.birthDate ? Math.floor((now().getTime() - Date.parse(patient.birthDate)) / (365.25 * 86_400_000)) : null;
   const img = photoUrl(st, e.id);
   const audits = readAudit(12, e.id, s.demo.startedAt);
@@ -137,15 +139,26 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
             <h2 id="assist-h">{t("as.title")}</h2>
             <p className="small muted">{t("as.what")}</p>
             <AssistantRunner enrollmentId={e.id} hasResult={a !== null} ready={st.answers !== null} claudeReady={config.claude.configured} />
-            {a && <div style={{ marginTop: 16 }}><ApnBrief a={a} answers={st.answers ?? {}} t={t} lang={lang} /></div>}
+            {a && shadowHidden && <p className="notice info" style={{ marginTop: 16 }}>🕶️ {t("sh.hidden")}</p>}
+            {a && !shadowHidden && (
+              <div style={{ marginTop: 16 }}>
+                {st.decision?.aiSuggested && (
+                  <p className={`notice ${st.decision.aiSuggested === st.decision.route ? "ok" : "warn"}`}>
+                    {st.decision.shadow ? "🕶️ " : ""}
+                    {t(st.decision.aiSuggested === st.decision.route ? "sh.agreed" : "sh.disagreed", { apn: t(`route.${st.decision.route}`), ai: t(`route.${st.decision.aiSuggested}`) })}
+                  </p>
+                )}
+                <ApnBrief a={a} answers={st.answers ?? {}} t={t} lang={lang} />
+              </div>
+            )}
           </section>
 
           <section className="card" aria-labelledby="decision-h">
             <h2 id="decision-h">{t("dec.title")}</h2>
             <DecisionForm
               enrollmentId={e.id}
-              options={a ? [...a.suitability.options, ...SETTINGS.filter((x) => !a.suitability.options.includes(x))] : SETTINGS}
-              suggested={a?.suitability.options[0] ?? null}
+              options={a && !shadowHidden ? [...a.suitability.options, ...SETTINGS.filter((x) => !a.suitability.options.includes(x))] : SETTINGS}
+              suggested={shadowHidden ? null : a?.suitability.options[0] ?? null}
               existing={st.decision}
               distanceKm={e.distanceKm}
             />

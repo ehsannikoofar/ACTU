@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BOOKS, bookById, type BookId } from "./books";
 import { CARDS, GAPS, type KnowledgeCard } from "./cards";
-import { Bm25, chunkPages, parsePages, type Chunk } from "./core";
+import { Bm25, chunkPages, parsePages, quoteOnPage, type Chunk } from "./core";
 
 const DIR = path.join(process.cwd(), "references", "text");
 
@@ -71,3 +71,24 @@ export function citeLabel(book: BookId, page: number): string {
 }
 
 export { CARDS, GAPS };
+
+/** Live check that every card quote appears on its cited page (null when the books are not on this machine). */
+export function verifyCitations(): { checked: number; found: number } | null {
+  if (!booksAvailable()) return null;
+  const byBook = new Map<string, Map<number, string>>();
+  for (const b of BOOKS) {
+    const pages = new Map<number, string>();
+    if (fs.existsSync(DIR))
+      for (const f of fs.readdirSync(DIR).filter((x) => x.startsWith(b.filePrefix) && x.endsWith(".txt")))
+        for (const p of parsePages(fs.readFileSync(path.join(DIR, f), "utf8"))) pages.set(p.page, p.text);
+    byBook.set(b.id, pages);
+  }
+  let checked = 0;
+  let found = 0;
+  for (const c of CARDS)
+    for (const s of c.sources) {
+      checked++;
+      if (quoteOnPage(byBook.get(s.book) ?? new Map(), s.page, s.quote)) found++;
+    }
+  return { checked, found };
+}

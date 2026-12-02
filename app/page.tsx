@@ -31,6 +31,8 @@ export default async function Home(props: PageProps<"/">) {
           <p className="muted">{t("home.agent1.body")}</p>
           <h3>2 · {t("home.agent2.title")}</h3>
           <p className="muted">{t("home.agent2.body")}</p>
+          <h3>3 · {t("home.agent3.title")}</h3>
+          <p className="muted">{t("home.agent3.body")}</p>
           <p className="notice small">{t("home.apnDecides")}</p>
           <div className="row">
             {signedIn || config.dataSource === "offline" ? (

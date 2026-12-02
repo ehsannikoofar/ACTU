@@ -5,12 +5,42 @@ import { COHORT, visitAt } from "@/lib/demo/cohort";
 import { requireClinician, sameOrigin } from "@/lib/guards";
 import { seedOrNote, syncOutreach } from "@/lib/service";
 import { checkMcpTools } from "@/lib/mcp/check";
-import { getState, resetState } from "@/lib/store";
+import { getState, resetState, update } from "@/lib/store";
+import { backupInfo, restoreBackup, saveBackup, sceneCamilaMid, sceneDerrick, sceneDesiree, sceneStart, stateVersion } from "@/lib/demo/scenes";
 
 // Demo controls: fast-forward the clock, reset, file synthetic OR notes to the sandbox.
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: "cross-origin" }, { status: 403 });
-  const body = (await req.json()) as { action: string; hoursBeforeVisit?: number };
+  const body = (await req.json()) as { action: string; hoursBeforeVisit?: number; scene?: string; on?: boolean };
+  if (body.action === "scene") {
+    const scene = String((body as { scene?: string }).scene ?? "");
+    let link: string | null = null;
+    if (scene === "start") sceneStart();
+    else if (scene === "camila-mid") link = sceneCamilaMid();
+    else if (scene === "derrick") await sceneDerrick();
+    else if (scene === "desiree") await sceneDesiree();
+    else return NextResponse.json({ error: "unknown scene" }, { status: 400 });
+    audit({ actor: { kind: "system" }, action: "demo.scene", detail: { scene } });
+    return NextResponse.json({ ok: true, link });
+  }
+  if (body.action === "backup-save") {
+    saveBackup();
+    audit({ actor: { kind: "system" }, action: "demo.backup_saved" });
+    return NextResponse.json({ ok: true, backup: backupInfo() });
+  }
+  if (body.action === "backup-restore") {
+    if (!restoreBackup()) return NextResponse.json({ error: "No backup saved yet." }, { status: 404 });
+    audit({ actor: { kind: "system" }, action: "demo.backup_restored" });
+    return NextResponse.json({ ok: true });
+  }
+  if (body.action === "shadow") {
+    const on = Boolean((body as { on?: boolean }).on);
+    update((st) => {
+      st.demo.shadowMode = on;
+    });
+    audit({ actor: { kind: "system" }, action: "demo.shadow_mode", detail: { on } });
+    return NextResponse.json({ ok: true, shadowMode: on });
+  }
   if (body.action === "reset") {
     resetState();
     audit({ actor: { kind: "system" }, action: "demo.reset" });
@@ -40,4 +70,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, results });
   }
   return NextResponse.json({ error: "unknown action" }, { status: 400 });
+}
+
+// Presenter view: a version stamp that changes whenever the demo state is written, plus backup status.
+export async function GET() {
+  return NextResponse.json({ v: stateVersion(), backup: backupInfo(), shadowMode: Boolean(getState().demo.shadowMode), now: now().toISOString() });
 }

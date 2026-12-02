@@ -46,6 +46,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 { href: "/worklist", label: t("nav.worklist") },
                 { href: "/patient", label: t("nav.patientApp") },
                 { href: "/demo", label: t("nav.demo") },
+                { href: "/present", label: t("nav.present") },
+                { href: "/governance", label: t("nav.governance") },
               ]}
             />
             <div className="header-tools">

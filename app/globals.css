@@ -291,3 +291,14 @@ dl.kq dt { font-weight: 600; }
 dl.kq dd { margin: 0; }
 @media (max-width: 520px) { dl.kq { grid-template-columns: 1fr; } }
 .av-photo { border: 2px dashed var(--brand); border-radius: 10px; padding: 10px 12px; }
+
+/* V3 presenter view: patient phone + APN screen side by side */
+.present-bar { padding: 10px 14px; }
+.present-bar .sep { color: var(--muted); }
+.present-narration { margin: 8px 0 0; padding: 6px 10px; border-left: 4px solid var(--brand); background: var(--brand-tint, transparent); }
+.present-split { display: grid; grid-template-columns: minmax(340px, 400px) 1fr; gap: 16px; align-items: start; }
+.present-pane { border: 1px solid var(--border); border-radius: 14px; padding: 8px; background: var(--surface, transparent); }
+.present-pane .pane-head { align-items: center; gap: 6px; margin-bottom: 6px; }
+.present-pane iframe { width: 100%; height: 76vh; border: 0; border-radius: 10px; background: var(--bg, #fff); }
+.present-pane.phone iframe { border: 8px solid #222; border-radius: 28px; height: 78vh; }
+@media (max-width: 900px) { .present-split { grid-template-columns: 1fr; } }

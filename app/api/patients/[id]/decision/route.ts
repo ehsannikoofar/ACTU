@@ -9,7 +9,7 @@ import { enrollmentOr404, requireClinician, sameOrigin } from "@/lib/guards";
 import type { AssistantResult } from "@/lib/agents/assistant";
 import { SETTINGS, type Setting } from "@/lib/pathway/suitability";
 import { latestEncounterId } from "@/lib/service";
-import { enrollmentState, update } from "@/lib/store";
+import { enrollmentState, getState, update } from "@/lib/store";
 
 
 // The APN's decision. The assistant never applies a route; only this clinician action does.
@@ -30,9 +30,16 @@ export async function POST(req: Request, ctx: RouteContext<"/api/patients/[id]/d
   const suggested = a?.suitability.options[0] ?? null;
 
   update(() => {
-    st.decision = { route, note, by: g.value.actor.kind === "clinician" ? g.value.actor.id : "unknown", at };
+    st.decision = {
+      route,
+      note,
+      by: g.value.actor.kind === "clinician" ? g.value.actor.id : "unknown",
+      at,
+      aiSuggested: suggested,
+      shadow: Boolean(getState().demo.shadowMode),
+    };
   });
-  audit({ actor: g.value.actor, action: "decision.recorded", enrollmentId: e.value.id, demoAt: at, detail: { route, followedSuggestion: suggested === route, score: a?.suitability.score ?? null } });
+  audit({ actor: g.value.actor, action: "decision.recorded", enrollmentId: e.value.id, demoAt: at, detail: { route, aiSuggested: suggested, agreed: suggested === null ? null : suggested === route, shadow: Boolean(getState().demo.shadowMode), score: a?.suitability.score ?? null } });
 
   const text = decisionNoteText({
     route,

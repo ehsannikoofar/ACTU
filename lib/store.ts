@@ -31,7 +31,15 @@ export interface EnrollmentState {
   photo: { file: string; source: "mychart" | "call" | "avatar"; at: string } | null;
   call: { id: string; turns: CallTurn[]; video: boolean | null; lang: "en" | "fr"; draft: Answers; photoCaptured: boolean; ended: boolean } | null;
   assistant: unknown | null; // AssistantResult (lib/agents/assistant.ts)
-  decision: { route: Setting; note: string; by: string; at: string } | null;
+  decision: {
+    route: Setting;
+    note: string;
+    by: string;
+    at: string;
+    /** V3 · F1: what the AI suggested at the time, and whether the APN decided before seeing it. */
+    aiSuggested?: Setting | null;
+    shadow?: boolean;
+  } | null;
   orNote: { target: WriteTarget; epicId?: string } | null;
   writes: WriteRecord[];
 }
@@ -78,7 +86,7 @@ export interface AvatarSession {
 export interface SimulatedMessage { at: string; kind: "invite" | "reminder"; questionnaireLink: string; avatarLink: string | null }
 
 export interface AppState {
-  demo: { startedAt: string; clockOffsetMs: number };
+  demo: { startedAt: string; clockOffsetMs: number; /** V3 · F1: APN decides before seeing the AI's view. */ shadowMode?: boolean };
   enrollments: Record<string, EnrollmentState>;
   avatarLinks?: Record<string, AvatarLink>; // key = tokenHash
   avatarSessions?: Record<string, AvatarSession>; // key = session id
@@ -123,6 +131,11 @@ export function update<T>(fn: (s: AppState) => T): T {
   const result = fn(getState());
   persist();
   return result;
+}
+
+/** Forget the in-memory state so the next read loads data/state.json again (used by backup restore). */
+export function reloadState(): void {
+  g.__actuState = undefined;
 }
 
 export function resetState(): void {
