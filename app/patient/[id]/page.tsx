@@ -35,7 +35,7 @@ export default async function PatientPhone(props: PageProps<"/patient/[id]">) {
         {open && !signedInAsThis && (
           <div className="stack">
             <p className="small">{t("ph.signInPrompt")}</p>
-            <a className="btn" href={`/api/auth/login/patient?returnTo=/patient/${e.id}`}>{t("ph.signIn")}</a>
+            <a className="btn" href={`/api/auth/login/patient?returnTo=/patient/${e.id}`} target="_top">{t("ph.signIn")}</a>
             <p className="small muted">{t("ph.signInHint", { user: e.mychartUser! })}</p>
             {pt && <p className="notice warn small">{t("ph.wrongPatient")}</p>}
           </div>

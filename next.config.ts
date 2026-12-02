@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // V3: no floating dev badge during the live demo (errors are still shown).
+  devIndicators: false,
   poweredByHeader: false,
   // Keep the Node-only SDKs on the server.
   serverExternalPackages: ["@modelcontextprotocol/sdk"],

@@ -9,7 +9,7 @@ import { patientName } from "@/lib/epic/fhir";
 import { formatDate, formatDateTime } from "@/lib/i18n";
 import { getT } from "@/lib/i18n/server";
 import { outreachStatus } from "@/lib/pathway/outreach";
-import { ITEMS, SECTIONS, SECTION_TITLES, formatAnswer, isEnabled } from "@/lib/pathway/questionnaire";
+import { ITEMS, SECTIONS, SECTION_TITLES, concernItems, concernLabel, formatAnswer, isEnabled } from "@/lib/pathway/questionnaire";
 import { SETTINGS } from "@/lib/pathway/suitability";
 import { getSession, validToken } from "@/lib/session";
 import { clinicianFhir, photoUrl, syncOutreach } from "@/lib/service";
@@ -31,7 +31,7 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
     return (
       <div className="stack">
         <p className="notice">{t("wl.signInNeeded")}</p>
-        <a className="btn" href="/signin">{t("auth.signIn")}</a>
+        <a className="btn" href="/signin" target="_top">{t("auth.signIn")}</a>
       </div>
     );
   }
@@ -67,74 +67,9 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
       </div>
       {!patient && <p className="notice warn">{t("pr.patientUnavailable")}</p>}
 
-      <div className="grid grid-2">
-        {/* ---------- Evidence collected by Agent 1 ---------- */}
-        <div className="stack">
-          <section className="card" aria-labelledby="outreach-h">
-            <h2 id="outreach-h">{t("pr.outreach")}</h2>
-            <ol className="timeline">
-              {st.events.length === 0 && <li>{t("pr.noOutreach")}</li>}
-              {st.events.map((ev, i) => (
-                <li key={i} className="done">
-                  <strong>{t(`event.${ev.type}`)}</strong> <span className="small muted">{formatDateTime(ev.at, lang)}</span>
-                </li>
-              ))}
-              {status.next && status.stage !== "completed" && (
-                <li className="now">{t(`next.${status.next.label}`)} · <span className="small muted">{formatDateTime(status.next.at, lang)}</span></li>
-              )}
-            </ol>
-          </section>
-
-          <section className="card" aria-labelledby="answers-h">
-            <h2 id="answers-h">{t("pr.answers")}</h2>
-            {!st.answers ? (
-              <p className="muted">{t("pr.noAnswers")}</p>
-            ) : (
-              <>
-                <p className="small muted">{t("pr.answersSource", { source: t(`source.${st.answersSource ?? "mychart"}`) })}</p>
-                {SECTIONS.map((sec) => {
-                  const rows = ITEMS.filter((i) => i.section === sec && isEnabled(i, st.answers!) && (i.required || st.answers![i.id] !== undefined));
-                  if (!rows.length) return null;
-                  return (
-                    <table key={sec} className="data" style={{ marginBottom: 12 }}>
-                      <caption style={{ textAlign: "left", fontWeight: 700 }}>{SECTION_TITLES[sec][lang]}</caption>
-                      <tbody>
-                        {rows.map((i) => {
-                          const ans = st.answers![i.id];
-                          const tone = ans !== undefined && ans === i.concernWhen ? "danger" : ans !== undefined && ans === i.barrierWhen ? "warn" : "neutral";
-                          return (
-                            <tr key={i.id}>
-                              <th scope="row" style={{ textTransform: "none", fontSize: "0.92rem", color: "inherit", letterSpacing: 0 }}>{i.text[lang]}</th>
-                              <td style={{ width: 120 }}>
-                                <span className={`badge ${tone}`}>{formatAnswer(i, ans, lang)}</span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  );
-                })}
-              </>
-            )}
-          </section>
-
-          <section className="card" aria-labelledby="photo-h">
-            <h2 id="photo-h">{t("pr.photo")}</h2>
-            {img ? (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className="photo" src={img} alt={t("pr.photoAlt")} />
-                <p className="small muted">{t("pr.photoSource", { source: t(`source.${st.photo!.source}`) })}</p>
-              </>
-            ) : (
-              <p className="muted">{t("pr.noPhoto")}</p>
-            )}
-          </section>
-        </div>
-
-        {/* ---------- Agent 2 + APN decision ---------- */}
-        <div className="stack">
+      <div className="review">
+        {/* ---------- Main: the AI brief and the APN decision ---------- */}
+        <div className="review-main stack">
           <section className="card" aria-labelledby="assist-h">
             <h2 id="assist-h">{t("as.title")}</h2>
             <p className="small muted">{t("as.what")}</p>
@@ -163,9 +98,87 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
               distanceKm={e.distanceKm}
             />
           </section>
+        </div>
 
-          <section className="card" aria-labelledby="writes-h">
-            <h2 id="writes-h">{t("pr.writes")}</h2>
+        {/* ---------- Side: what was collected, quieter ---------- */}
+        <aside className="review-side stack" aria-label={t("pr.collected")}>
+          <section className="card" aria-labelledby="photo-h">
+            <h2 id="photo-h">{t("pr.photo")}</h2>
+            {img ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="photo" src={img} alt={t("pr.photoAlt")} />
+                <p className="small muted">{t("pr.photoSource", { source: t(`source.${st.photo!.source}`) })}</p>
+              </>
+            ) : (
+              <p className="muted">{t("pr.noPhoto")}</p>
+            )}
+          </section>
+
+          <section className="card" aria-labelledby="answers-h">
+            <h2 id="answers-h">{t("pr.answers")}</h2>
+            {st.answers && (
+              <p className="small">
+                {concernItems(st.answers).length === 0 ? (
+                  <span className="badge ok">{t("pr.noConcerns")}</span>
+                ) : (
+                  concernItems(st.answers).map((id) => <span key={id} className="badge danger" style={{ margin: "0 6px 6px 0" }}>{concernLabel(id, lang)}</span>)
+                )}
+              </p>
+            )}
+            {!st.answers ? (
+              <p className="muted">{t("pr.noAnswers")}</p>
+            ) : (
+              <>
+                <p className="small muted">{t("pr.answersSource", { source: t(`source.${st.answersSource ?? "mychart"}`) })}</p>
+                <details>
+                  <summary className="small">{t("pr.allAnswers")}</summary>
+                {SECTIONS.map((sec) => {
+                  const rows = ITEMS.filter((i) => i.section === sec && isEnabled(i, st.answers!) && (i.required || st.answers![i.id] !== undefined));
+                  if (!rows.length) return null;
+                  return (
+                    <table key={sec} className="data" style={{ marginBottom: 12 }}>
+                      <caption style={{ textAlign: "left", fontWeight: 700 }}>{SECTION_TITLES[sec][lang]}</caption>
+                      <tbody>
+                        {rows.map((i) => {
+                          const ans = st.answers![i.id];
+                          const tone = ans !== undefined && ans === i.concernWhen ? "danger" : ans !== undefined && ans === i.barrierWhen ? "warn" : "neutral";
+                          return (
+                            <tr key={i.id}>
+                              <th scope="row" style={{ textTransform: "none", fontSize: "0.92rem", color: "inherit", letterSpacing: 0 }}>{i.text[lang]}</th>
+                              <td style={{ width: 120 }}>
+                                <span className={`badge ${tone}`}>{formatAnswer(i, ans, lang)}</span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  );
+                })}
+                </details>
+              </>
+            )}
+          </section>
+
+          <section className="card" aria-labelledby="outreach-h">
+            <h2 id="outreach-h">{t("pr.outreach")}</h2>
+            <ol className="timeline">
+              {st.events.length === 0 && <li>{t("pr.noOutreach")}</li>}
+              {st.events.map((ev, i) => (
+                <li key={i} className="done">
+                  <strong>{t(`event.${ev.type}`)}</strong> <span className="small muted">{formatDateTime(ev.at, lang)}</span>
+                </li>
+              ))}
+              {status.next && status.stage !== "completed" && (
+                <li className="now">{t(`next.${status.next.label}`)} · <span className="small muted">{formatDateTime(status.next.at, lang)}</span></li>
+              )}
+            </ol>
+          </section>
+
+          <details className="card side-fold" aria-labelledby="writes-h">
+            <summary><h2 id="writes-h">{t("pr.writes")}</h2></summary>
+            
             {st.writes.length === 0 ? <p className="muted small">{t("pr.noWrites")}</p> : (
               <ul className="stack" style={{ listStyle: "none", padding: 0 }}>
                 {st.writes.map((w, i) => (
@@ -173,17 +186,18 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
                 ))}
               </ul>
             )}
-          </section>
+          </details>
 
-          <section className="card" aria-labelledby="audit-h">
-            <h2 id="audit-h">{t("pr.audit")}</h2>
+          <details className="card side-fold" aria-labelledby="audit-h">
+            <summary><h2 id="audit-h">{t("pr.audit")}</h2></summary>
+            
             <ul className="small" style={{ paddingLeft: 18 }}>
               {audits.map((x, i) => (
                 <li key={i}><span className="mono">{x.at.slice(11, 19)}</span> · {x.actor.kind === "clinician" ? `${t("actor.clinician")} ${x.actor.id}` : x.actor.kind === "agent" ? t(`actor.${x.actor.name}`) : t(`actor.${x.actor.kind}`)} · <span className="mono">{x.action}</span></li>
               ))}
             </ul>
-          </section>
-        </div>
+          </details>
+        </aside>
       </div>
     </div>
   );

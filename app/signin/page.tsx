@@ -29,7 +29,7 @@ export default async function SignIn() {
       <section className="card stack" aria-labelledby="si-b">
         <h2 id="si-b">{t("si.standalone")}</h2>
         <p className="small muted">{t("si.standaloneNote")}</p>
-        <p><a className="btn secondary" href="/api/auth/login/clinician?returnTo=/worklist">{t("auth.signIn")}</a></p>
+        <p><a className="btn secondary" href="/api/auth/login/clinician?returnTo=/worklist" target="_top">{t("auth.signIn")}</a></p>
       </section>
     </div>
   );

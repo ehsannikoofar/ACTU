@@ -7,29 +7,50 @@ import { useI18n } from "../i18n-client";
 type Pane = { label: string; src: string };
 const STAGES = [72, 48, 24] as const;
 
-/** Hide the app chrome inside the panes (same-origin iframes), so each pane shows just the screen. */
-function compact(frame: HTMLIFrameElement | null) {
+/**
+ * Inside a pane: hide the app chrome (same-origin iframes) and send every Epic sign-in to the full window,
+ * because Epic's login pages refuse to open inside another page. Returns false if the pane left the app.
+ */
+function preparePane(frame: HTMLIFrameElement | null): boolean {
   try {
     const d = frame?.contentDocument;
-    if (!d || d.getElementById("present-compact")) return;
-    const st = d.createElement("style");
-    st.id = "present-compact";
-    st.textContent = "header.site, footer.site, .skip-link, div.site-inner[role=status] { display: none !important; } main { padding-top: 8px !important; }";
-    d.head.appendChild(st);
+    if (!d) return false;
+    void d.location.href; // throws if the pane navigated to another site (e.g. Epic)
+    if (!d.getElementById("present-compact")) {
+      const st = d.createElement("style");
+      st.id = "present-compact";
+      st.textContent = ".topbar, header.site, footer.site, .skip-link, div.site-inner[role=status], a.btn[href=\"/demo\"] { display: none !important; } body { background: var(--bg) !important; } main { padding-top: 8px !important; }";
+      d.head.appendChild(st);
+      d.addEventListener("click", (ev) => {
+        const a = (ev.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+        if (!a) return;
+        const url = new URL(a.href, location.href);
+        if (url.origin === location.origin && (url.pathname.startsWith("/api/auth/") || url.pathname === "/signin")) {
+          ev.preventDefault();
+          if (url.searchParams.has("returnTo")) url.searchParams.set("returnTo", "/present");
+          window.top!.location.href = url.pathname + url.search;
+        }
+      }, true);
+    }
+    return true;
   } catch {
-    /* not same-origin (e.g. Epic sign-in): leave as is */
+    return false;
   }
 }
 
+type StepId = 1 | 2 | 3 | 4 | 5;
+
 export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
   const { t } = useI18n();
-  const [left, setLeft] = useState<Pane>({ label: t("pv.phones"), src: "/patient" });
+  const [step, setStep] = useState<StepId | null>(null);
+  const [left, setLeft] = useState<Pane>({ label: "Camila", src: "/patient/enr-01" });
   const [right, setRight] = useState<Pane>({ label: t("pv.worklist"), src: "/worklist" });
-  const [stage, setStage] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [info, setInfo] = useState<{ v: string; backup: { exists: boolean; at: string | null }; shadowMode: boolean }>({ v: "", backup: { exists: false, at: null }, shadowMode: false });
   const [showVideo, setShowVideo] = useState(false);
+  const [leftBlocked, setLeftBlocked] = useState(false);
+  const [rightBlocked, setRightBlocked] = useState(false);
   const leftRef = useRef<HTMLIFrameElement>(null);
   const rightRef = useRef<HTMLIFrameElement>(null);
   const lastV = useRef<string>("");
@@ -41,15 +62,15 @@ export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
     return j as { link?: string | null };
   }, []);
 
-  // Auto-refresh the APN pane when the demo state changes (patient submits, Kory finishes, decision…).
+  // Refresh the APN pane when the demo state changes (the patient submits, Kory finishes, a decision…).
   useEffect(() => {
     const id = setInterval(async () => {
       try {
         const j = (await (await fetch("/api/demo", { cache: "no-store" })).json()) as typeof info;
         setInfo(j);
         if (lastV.current && j.v !== lastV.current && rightRef.current) {
-          const busyRun = rightRef.current.contentDocument?.querySelector('[aria-busy="true"], .steps .dot.run');
-          if (!busyRun) rightRef.current.contentWindow?.location.reload();
+          const running = rightRef.current.contentDocument?.querySelector(".steps .dot.run, form [disabled]");
+          if (!running) rightRef.current.contentWindow?.location.reload();
         }
         lastV.current = j.v;
       } catch {
@@ -71,69 +92,111 @@ export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
       setBusy(false);
     }
   }
+  const reload = (r: React.RefObject<HTMLIFrameElement | null>) => r.current?.contentWindow?.location.reload();
 
-  const reloadBoth = () => {
-    leftRef.current?.contentWindow?.location.reload();
-    rightRef.current?.contentWindow?.location.reload();
+  /** The five steps of the 3-minute story. Each sets up both panes. */
+  const STEPS: Record<StepId, { title: string; run: () => Promise<void> }> = {
+    1: { title: t("pv.s1"), run: async () => { await demo({ action: "scene", scene: "start" }); setLeft({ label: "Camila", src: "/patient/enr-01" }); setRight({ label: t("pv.worklist"), src: "/worklist" }); reload(leftRef); reload(rightRef); } },
+    2: { title: t("pv.s2"), run: async () => { const j = await demo({ action: "scene", scene: "camila-mid" }); if (j.link) setLeft({ label: "Camila · Kory", src: j.link }); setRight({ label: "Camila", src: "/patients/enr-01" }); } },
+    3: { title: t("pv.s3"), run: async () => { setRight({ label: "Camila", src: "/patients/enr-01" }); reload(rightRef); } },
+    4: { title: t("pv.s4"), run: async () => { setRight({ label: "Camila", src: "/patients/enr-01#decision-h" }); } },
+    5: { title: t("pv.s5"), run: async () => { await demo({ action: "scene", scene: "derrick" }); await demo({ action: "scene", scene: "desiree" }); setRight({ label: t("pv.worklist"), src: "/worklist" }); reload(rightRef); } },
   };
+  const go = (n: StepId) => act(async () => { await STEPS[n].run(); setStep(n); });
+  const next: StepId | null = step === null ? 1 : step < 5 ? ((step + 1) as StepId) : null;
 
   return (
-    <div className="present stack">
-      <section className="card present-bar" aria-label={t("pv.controls")}>
-        <div className="row" style={{ alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <strong>{t("pv.timeline")}:</strong>
-          {STAGES.map((h) => (
-            <button key={h} className={`btn small ${stage === h ? "" : "secondary"}`} disabled={busy}
-              onClick={() => act(async () => { await demo({ action: "jump", hoursBeforeVisit: h }); setStage(h); reloadBoth(); })}>
-              V−{h} h
-            </button>
+    <div className="present">
+      <section className="present-bar" aria-label={t("pv.controls")}>
+        <ol className="story" aria-label={t("pv.story")}>
+          {([1, 2, 3, 4, 5] as StepId[]).map((n) => (
+            <li key={n}>
+              <button type="button" className={step === n ? "is-current" : step !== null && n < step ? "is-done" : ""} aria-current={step === n ? "step" : undefined} disabled={busy} onClick={() => go(n)}>
+                <span className="num" aria-hidden="true">{n}</span>
+                <span>{STEPS[n].title}</span>
+              </button>
+            </li>
           ))}
-          <span className="sep" aria-hidden="true">|</span>
-          <strong>{t("pv.scenes")}:</strong>
-          <button className="btn small" disabled={busy} onClick={() => act(async () => { await demo({ action: "scene", scene: "start" }); setStage(72); setLeft({ label: t("pv.phones"), src: "/patient" }); setRight({ label: t("pv.worklist"), src: "/worklist" }); reloadBoth(); }, t("pv.started"))}>↺ {t("pv.sceneStart")}</button>
-          <button className="btn small" disabled={busy} onClick={() => act(async () => { const j = await demo({ action: "scene", scene: "camila-mid" }); if (j.link) setLeft({ label: "Camila · Kory", src: j.link }); setRight({ label: "Camila", src: "/patients/enr-01" }); }, t("pv.camilaReady"))}>🎥 {t("pv.sceneCamila")}</button>
-          <button className="btn small secondary" disabled={busy} onClick={() => act(async () => { await demo({ action: "scene", scene: "derrick" }); setRight({ label: "Derrick", src: "/patients/enr-02" }); }, t("pv.seeded"))}>🧵 {t("pv.sceneDerrick")}</button>
-          <button className="btn small secondary" disabled={busy} onClick={() => act(async () => { await demo({ action: "scene", scene: "desiree" }); setRight({ label: "Desiree", src: "/patients/enr-03" }); }, t("pv.seeded"))}>🔴 {t("pv.sceneDesiree")}</button>
+        </ol>
+        <div className="present-say">
+          <p className="narration" aria-live="polite">{step === null ? t("pv.n0") : t(`pv.n${step}`)}</p>
+          {next !== null && (
+            <button className="btn" disabled={busy} onClick={() => go(next)}>
+              {step === null ? t("pv.begin") : t("pv.next", { title: STEPS[next].title })}
+            </button>
+          )}
         </div>
-        <div className="row small" style={{ alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
-          <label className="row" style={{ gap: 6, alignItems: "center" }}>
-            <input type="checkbox" checked={info.shadowMode} disabled={busy} onChange={(e) => { const on = e.target.checked; setInfo((i) => ({ ...i, shadowMode: on })); void act(async () => { await demo({ action: "shadow", on }); rightRef.current?.contentWindow?.location.reload(); }); }} />
-            🕶️ {t("pv.shadow")}
-          </label>
-          <span className="sep" aria-hidden="true">|</span>
-          <button className="btn small ghost" disabled={busy} onClick={() => act(async () => { await demo({ action: "backup-save" }); }, t("pv.backupSaved"))}>💾 {t("pv.backupSave")}</button>
-          <button className="btn small ghost" disabled={busy || !info.backup.exists} onClick={() => act(async () => { await demo({ action: "backup-restore" }); reloadBoth(); }, t("pv.backupRestored"))}>⏪ {t("pv.backupRestore")}</button>
-          {info.backup.at && <span className="muted">{t("pv.backupAt", { at: new Date(info.backup.at).toLocaleString() })}</span>}
-          {hasBackupVideo && <button className="btn small ghost" onClick={() => setShowVideo((x) => !x)}>▶ {t("pv.backupVideo")}</button>}
-          <span role="status" aria-live="polite" className="muted" style={{ marginLeft: "auto" }}>{msg}</span>
-        </div>
-        {stage !== null && <p className="small present-narration">{t(`pv.narr${stage}`)}</p>}
+        {msg && <p className="small muted" role="status">{msg}</p>}
+        <details className="present-tools">
+          <summary>{t("pv.tools")}</summary>
+          <div className="tools-grid">
+            <div>
+              <p className="small muted">{t("pv.timeline")}</p>
+              <div className="row">
+                {[72, 48, 24].map((h) => (
+                  <button key={h} className="btn small ghost" disabled={busy} onClick={() => act(async () => { await demo({ action: "jump", hoursBeforeVisit: h }); reload(leftRef); reload(rightRef); }, t(`pv.narr${h}`))}>V−{h} h</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="small muted">{t("pv.contrasts")}</p>
+              <div className="row">
+                <button className="btn small ghost" disabled={busy} onClick={() => act(async () => { await demo({ action: "scene", scene: "derrick" }); setRight({ label: "Derrick", src: "/patients/enr-02" }); })}>Derrick · {t("pv.sutures")}</button>
+                <button className="btn small ghost" disabled={busy} onClick={() => act(async () => { await demo({ action: "scene", scene: "desiree" }); setRight({ label: "Desiree", src: "/patients/enr-03" }); })}>Desiree · {t("pv.redFlags")}</button>
+              </div>
+            </div>
+            <div>
+              <label className="row small" style={{ gap: 8 }}>
+                <input type="checkbox" checked={info.shadowMode} disabled={busy} onChange={(e) => { const on = e.target.checked; setInfo((i) => ({ ...i, shadowMode: on })); void act(async () => { await demo({ action: "shadow", on }); reload(rightRef); }); }} />
+                {t("pv.shadow")}
+              </label>
+            </div>
+            <div>
+              <div className="row">
+                <button className="btn small ghost" disabled={busy} onClick={() => act(async () => { await demo({ action: "backup-save" }); }, t("pv.backupSaved"))}>{t("pv.backupSave")}</button>
+                <button className="btn small ghost" disabled={busy || !info.backup.exists} onClick={() => act(async () => { await demo({ action: "backup-restore" }); reload(leftRef); reload(rightRef); }, t("pv.backupRestored"))}>{t("pv.backupRestore")}</button>
+                {hasBackupVideo && <button className="btn small ghost" onClick={() => setShowVideo((x) => !x)}>{t("pv.backupVideo")}</button>}
+              </div>
+              {info.backup.at && <p className="small muted">{t("pv.backupAt", { at: new Date(info.backup.at).toLocaleString() })}</p>}
+            </div>
+          </div>
+        </details>
       </section>
 
       <div className="present-split">
-        <section className="present-pane phone" aria-label={left.label}>
-          <div className="row small pane-head">
-            <strong>📱 {t("pv.patientSide")}</strong> · {left.label}
-            <button className="btn small ghost" style={{ marginLeft: "auto" }} onClick={() => setLeft({ label: t("pv.phones"), src: "/patient" })}>{t("pv.phones")}</button>
-          </div>
+        <figure className="present-phone">
           {showVideo ? (
-            <video src="/demo/kory-backup.mp4" controls autoPlay style={{ width: "100%", borderRadius: 12 }} />
+            <video src="/demo/kory-backup.mp4" controls autoPlay />
+          ) : leftBlocked ? (
+            <div className="pane-blocked">
+              <p>{t("pv.epicFull")}</p>
+              <a className="btn" href="/api/auth/login/patient?returnTo=/present" target="_top">{t("ph.signIn")}</a>
+              <button className="btn ghost small" onClick={() => { setLeftBlocked(false); setLeft({ label: "Camila", src: "/patient/enr-01" }); }}>{t("pv.back")}</button>
+            </div>
           ) : (
-            <iframe ref={leftRef} key={left.src} src={left.src} title={left.label} onLoad={() => compact(leftRef.current)} allow="camera; microphone; autoplay; display-capture" />
+            <iframe ref={leftRef} key={left.src} src={left.src} title={left.label} onLoad={() => setLeftBlocked(!preparePane(leftRef.current))} allow="camera; microphone; autoplay" />
           )}
-        </section>
-        <section className="present-pane" aria-label={right.label}>
-          <div className="row small pane-head">
-            <strong>🩺 {t("pv.apnSide")}</strong> · {right.label}
-            <span style={{ marginLeft: "auto" }} className="row">
-              <button className="btn small ghost" onClick={() => setRight({ label: t("pv.worklist"), src: "/worklist" })}>{t("pv.worklist")}</button>
-              <button className="btn small ghost" onClick={() => setRight({ label: "Governance", src: "/governance" })}>{t("pv.governance")}</button>
+          <figcaption>{t("pv.patientSide")} · {left.label}</figcaption>
+        </figure>
+        <section className="present-screen" aria-label={right.label}>
+          <div className="screen-bar">
+            <span>{t("pv.apnSide")} · {right.label}</span>
+            <span className="row">
+              <button className="linkish" onClick={() => setRight({ label: t("pv.worklist"), src: "/worklist" })}>{t("pv.worklist")}</button>
+              <button className="linkish" onClick={() => setRight({ label: t("pv.governance"), src: "/governance" })}>{t("pv.governance")}</button>
             </span>
           </div>
-          <iframe ref={rightRef} key={right.src} src={right.src} title={right.label} onLoad={() => compact(rightRef.current)} />
+          {rightBlocked ? (
+            <div className="pane-blocked">
+              <p>{t("pv.epicFull")}</p>
+              <a className="btn" href="/signin" target="_top">{t("auth.signIn")}</a>
+              <button className="btn ghost small" onClick={() => { setRightBlocked(false); setRight({ label: t("pv.worklist"), src: "/worklist" }); }}>{t("pv.back")}</button>
+            </div>
+          ) : (
+            <iframe ref={rightRef} key={right.src} src={right.src} title={right.label} onLoad={() => setRightBlocked(!preparePane(rightRef.current))} />
+          )}
         </section>
       </div>
-      <p className="small muted">{t("pv.tip")}</p>
     </div>
   );
 }

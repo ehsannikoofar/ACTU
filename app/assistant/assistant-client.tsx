@@ -183,7 +183,8 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
       conversationIdRef.current = r.conversationId ?? null;
       setMode("video");
       const { default: Daily } = await import("@daily-co/daily-js");
-      for (let i = 0; i < 50 && !videoRef.current; i++) await new Promise((ok) => setTimeout(ok, 20)); // wait for the video area to render
+      videoRef.current = null; // the video area mounts only in video mode; wait for it
+      for (let i = 0; i < 100 && !videoRef.current; i++) await new Promise((ok) => setTimeout(ok, 20));
       const frame = Daily.createFrame(videoRef.current!, {
         showLeaveButton: true,
         iframeStyle: { width: "100%", height: "100%", border: "0", borderRadius: "14px" },
@@ -267,18 +268,14 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
       )}
 
       {mode !== "start" && (
-        <div className="av-grid">
+        <div className={`av-grid ${mode === "video" ? "is-video" : "is-text"}`}>
           <section className="card stack" aria-labelledby="av-video-h">
             <h2 id="av-video-h" className="sr-only">{t("av.videoArea")}</h2>
-            <div className="av-video" ref={videoRef}>
-              {mode !== "video" && (
-                <div className="av-placeholder">
-                  <div aria-hidden="true" style={{ fontSize: 48 }}>💬</div>
-                  <p>{t("av.textModeOn")}</p>
-                </div>
-              )}
-              <span className="av-overlay badge info" aria-hidden="true">🤖 {t("av.aiBadge")}</span>
-            </div>
+            {mode === "video" && (
+              <div className="av-video" ref={videoRef}>
+                <span className="av-overlay badge info" aria-hidden="true">🤖 {t("av.aiBadge")}</span>
+              </div>
+            )}
             <div className="row">
               {mode === "text" && videoAvailable && !done && (
                 <button className="btn" onClick={() => startVideo()} disabled={busy}>🎥 {t("av.startVideo")}</button>
@@ -318,11 +315,11 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
             <div ref={logRef} className="transcript" role="log" aria-live="polite" aria-label={t("av.captions")}>
               {view.turns.map((x, i) => (
                 <div key={i} className={`bubble ${x.role === "assistant" ? "agent" : "patient"}`}>
-                  <span className="who">{x.role === "assistant" ? `${t("av.name")} · ${t("av.aiBadge")}` : t("av.you")}</span>
+                  <span className="who">{x.role === "assistant" ? t("av.short") : t("av.you")}</span>
                   {x.text}
                 </div>
               ))}
-              {busy && mode === "text" && <div className="bubble agent"><span className="who">{t("av.name")}</span>…</div>}
+              {busy && mode === "text" && <div className="bubble agent"><span className="who">{t("av.short")}</span>…</div>}
             </div>
             {mode === "text" && !done && (
               <>
