@@ -25,6 +25,8 @@ export function CheckinForm({ enrollmentId, photos, suggested }: { enrollmentId:
   const router = useRouter();
   const [answers, setAnswers] = useState<Answers>({});
   const [photo, setPhoto] = useState<string | null>(null);
+  // What the patient is typing in a reading box (kept as text so "3" on the way to "37.4" is not rejected).
+  const [raw, setRaw] = useState<Partial<Record<Item["id"], string>>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: string; text: string } | null>(null);
 
@@ -125,24 +127,31 @@ export function CheckinForm({ enrollmentId, photos, suggested }: { enrollmentId:
         </div>
       );
     }
-    // decimal / integer reading
+    // decimal / integer reading: free typing, validated quietly (out-of-range values are not sent)
+    const text = raw[i.id] ?? "";
+    const invalid = text.trim() !== "" && normalizeAnswer(i, text) === null;
     return (
       <div className="yn" key={i.id}>
         <label htmlFor={id}>{i.text[lang]}</label>
         <span className="opts" style={{ alignItems: "center" }}>
           <input
             id={id}
-            type="number"
-            inputMode="decimal"
-            step={i.type === "decimal" ? "0.1" : "1"}
-            min={i.min}
-            max={i.max}
+            type="text"
+            inputMode={i.type === "decimal" ? "decimal" : "numeric"}
+            autoComplete="off"
             style={{ width: 90 }}
-            value={typeof effective[i.id] === "number" ? String(effective[i.id]) : ""}
-            onChange={(e) => set(i.id, e.target.value === "" ? undefined : normalizeAnswer(i, e.target.value) ?? undefined)}
+            value={text}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? `${id}-err` : undefined}
+            onChange={(e) => {
+              const v = e.target.value;
+              setRaw((r) => ({ ...r, [i.id]: v }));
+              set(i.id, v.trim() === "" ? undefined : normalizeAnswer(i, v) ?? undefined);
+            }}
           />
           <span className="small muted">{i.unit}</span>
         </span>
+        {invalid && <span id={`${id}-err`} className="small" style={{ color: "var(--danger, #b00020)", flexBasis: "100%" }}>{t("ci.readingRange", { min: i.min ?? "", max: i.max ?? "" })}</span>}
       </div>
     );
   }

@@ -164,6 +164,7 @@
  "ci.photoFirst": "Votre photo",
  "ci.photoHelp": "Démo : choisissez une photo synthétique (aucune image de vrai patient n'est utilisée).",
  "ci.progress": "{done} sur {total} répondues",
+ "ci.readingRange": "Veuillez vérifier ce nombre (attendu : {min} à {max}).",
  "ci.readings": "Ajouter des mesures à domicile (facultatif)",
  "ci.readingsHelp": "Seulement si vous avez les appareils. Sinon, laissez vide.",
  "ci.sent": "Envoyé. Votre équipe de soins examinera vos réponses avant votre visite.",
