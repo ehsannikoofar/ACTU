@@ -48,7 +48,7 @@ for (index, number) in pages.enumerated() {
             FileHandle.standardError.write("  page \(number): \(error.localizedDescription)\n".data(using: .utf8)!)
             return
         }
-        let lines = readingOrder((request.results as? [VNRecognizedTextObservation]) ?? []).compactMap { $0.topCandidates(1).first?.string }
+        let lines = readingOrder(request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
         result[String(number)] = lines.joined(separator: "\n")
     }
     if (index + 1) % 10 == 0 || index + 1 == pages.count {
