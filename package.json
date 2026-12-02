@@ -15,7 +15,8 @@
     "images": "python3 scripts/make_wound_images.py",
     "check:epic": "node --env-file=.env scripts/check-epic.mjs",
     "tavus:setup": "node --env-file=.env scripts/tavus-setup.mjs",
-    "avatar": "node --env-file=.env scripts/start-avatar.mjs"
+    "avatar": "node --env-file=.env scripts/start-avatar.mjs",
+    "refs:extract": "node scripts/extract-references.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
@@ -32,6 +33,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.2.3",
     "typescript": "5.9.3",
+    "unpdf": "2.2.1",
     "vitest": "5.1.2"
   },
   "optionalDependencies": {

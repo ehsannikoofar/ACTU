@@ -11,6 +11,8 @@ next-env.d.ts
 !.env.example
 # runtime data (sessions, audit log, captured photos)
 data/*
+# Medical reference PDFs and their extracted text: copyrighted, kept local only.
+references/
 !data/.gitkeep
 # misc
 .DS_Store
