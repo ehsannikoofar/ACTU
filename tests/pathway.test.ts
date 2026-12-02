@@ -1,20 +1,41 @@
 import { describe, expect, it } from "vitest";
 import { assessGlycemia, type ObservationLite } from "@/lib/pathway/glycemia";
 import { outreachStatus, worklistPriority } from "@/lib/pathway/outreach";
-import { type Answers, barrierItems, isComplete, redFlagItems } from "@/lib/pathway/questionnaire";
+import {
+  type Answers,
+  ITEMS,
+  answerFromAgent,
+  barrierItems,
+  concernItems,
+  concernLabel,
+  isComplete,
+  itemById,
+  missingItems,
+  nextMissing,
+  normalizeAnswer,
+} from "@/lib/pathway/questionnaire";
 import { computeSuitability, digitalReadiness, type PhotoFindings } from "@/lib/pathway/suitability";
 
+/** A complete Table 9 response with nothing concerning (readings and comment are optional). */
 const ALL_CLEAR: Answers = {
-  wound_opening: "no",
-  wound_drainage_redness: "no",
-  wound_protruding: "no",
-  sym_fever: "no",
-  sym_chest_pain_sob: "no",
-  sym_dizzy_hr_bp: "no",
-  pt_device_camera: "yes",
-  pt_internet: "yes",
-  pt_can_send_photo: "yes",
-  pt_willing_video_phone: "yes",
+  wound_open: "no",
+  wound_fluid: "no",
+  wound_redness: "no",
+  sternum_click: "no",
+  photo_sent: "yes",
+  pain_score: 2,
+  pain_worse: "no",
+  pain_controlled: "yes",
+  fever: "no",
+  breathless: "no",
+  chest_pain: "no",
+  nausea: "no",
+  meds_taken: "yes",
+  has_device: "yes",
+  has_internet: "yes",
+  can_video: "yes",
+  preference: "video",
+  family_doctor: "yes",
 };
 
 const CLEAN_PHOTO: PhotoFindings = {
@@ -29,100 +50,136 @@ const CLEAN_PHOTO: PhotoFindings = {
 
 const base = { answers: ALL_CLEAR, photo: CLEAN_PHOTO, closure: "absorbable" as const, orNoteFound: true, glycemia: null };
 
-describe("questionnaire (Table 10)", () => {
-  it("detects completeness, red flags and barriers", () => {
+describe("questionnaire (report Table 9)", () => {
+  it("reproduces every Table 9 item in the report's order", () => {
+    expect(ITEMS.map((i) => i.id)).toEqual([
+      "wound_open", "wound_fluid", "wound_fluid_type", "wound_redness", "sternum_click", "photo_sent",
+      "pain_score", "pain_worse", "pain_controlled",
+      "fever", "breathless", "chest_pain", "nausea", "meds_taken",
+      "has_device", "has_internet", "can_video", "preference", "family_doctor",
+      "temp_c", "bp_sys", "bp_dia", "heart_rate", "oxygen", "weight_kg", "weight_gain",
+      "other",
+    ]);
+    expect(itemById("wound_open").text.en).toBe("Is any part of your incision open, or are the edges pulling apart?");
+    expect(itemById("chest_pain").text.en).toBe("Do you have chest pain or pressure that feels different from your incision pain?");
+  });
+
+  it("readings and the comment are optional; the fluid type is asked only after a yes", () => {
     expect(isComplete(ALL_CLEAR)).toBe(true);
-    expect(isComplete({ ...ALL_CLEAR, sym_fever: undefined })).toBe(false);
-    expect(redFlagItems({ ...ALL_CLEAR, sym_fever: "yes", wound_opening: "yes" })).toEqual(["wound_opening", "sym_fever"]);
-    expect(barrierItems({ ...ALL_CLEAR, pt_internet: "no" })).toEqual(["pt_internet"]);
+    expect(missingItems({ ...ALL_CLEAR, wound_fluid: "yes" })).toEqual(["wound_fluid_type"]);
+    expect(isComplete({ ...ALL_CLEAR, wound_fluid: "yes", wound_fluid_type: ["cloudy", "smell"] })).toBe(true);
+    expect(missingItems({ ...ALL_CLEAR, fever: undefined })).toEqual(["fever"]);
+    expect(nextMissing({})?.id).toBe("wound_open");
+  });
+
+  it("concerns: a 'yes' to a symptom, or a 'no' to pain control / medicines", () => {
+    expect(concernItems(ALL_CLEAR)).toEqual([]);
+    expect(concernItems({ ...ALL_CLEAR, fever: "yes", wound_open: "yes", meds_taken: "no" })).toEqual(["wound_open", "fever", "meds_taken"]);
+    expect(concernLabel("meds_taken", "en")).toBe("not taking all medicines as prescribed");
+    expect(concernItems({ ...ALL_CLEAR, weight_gain: "yes" })).toEqual(["weight_gain"]);
+    expect(barrierItems({ ...ALL_CLEAR, has_internet: "no" })).toEqual(["has_internet"]);
+  });
+
+  it("numeric answers are shown, never turned into automatic flags (no thresholds in the report)", () => {
+    expect(concernItems({ ...ALL_CLEAR, pain_score: 9, temp_c: 39.2, heart_rate: 130 })).toEqual([]);
+  });
+
+  it("validates answers from forms and agents", () => {
+    expect(normalizeAnswer(itemById("pain_score"), "7")).toBe(7);
+    expect(normalizeAnswer(itemById("pain_score"), 11)).toBeNull();
+    expect(normalizeAnswer(itemById("temp_c"), "37,85")).toBe(37.9);
+    expect(normalizeAnswer(itemById("preference"), "teleport")).toBeNull();
+    expect(answerFromAgent(itemById("wound_fluid_type"), "cloudy, smell")).toEqual(["cloudy", "smell"]);
+    expect(answerFromAgent(itemById("fever"), "Yes")).toBe("yes");
   });
 });
 
-describe("suitability index (weights 30/30/20/10/10)", () => {
-  it("scores 100 when everything is reassuring and suggests a virtual visit", () => {
+describe("report pathway: 2 key questions → 4 settings (Table 8, Figure 7)", () => {
+  it("no concern, no sutures → virtual visit with the surgeon (video), index 100", () => {
     const r = computeSuitability(base);
     expect(r.score).toBe(100);
     expect(r.flags).toEqual([]);
-    expect(r.apnAttention).toBe(false);
+    expect(r.keyQuestions).toEqual({ sutures: "no", concern: "no" });
     expect(r.options[0]).toBe("virtual_visit");
+    expect(r.virtualMode).toBe("video");
   });
 
-  it("a questionnaire red flag removes 30 points, is flagged for APN attention, and does not auto-route", () => {
-    const r = computeSuitability({ ...base, answers: { ...ALL_CLEAR, wound_drainage_redness: "yes" } });
+  it("a new concern → in-person ACTU visit, or phone advice for a minor issue (−30 points)", () => {
+    const r = computeSuitability({ ...base, answers: { ...ALL_CLEAR, wound_redness: "yes" } });
     expect(r.score).toBe(70);
     expect(r.apnAttention).toBe(true);
-    expect(r.flags).toContainEqual({ kind: "red_flag_questionnaire", items: ["wound_drainage_redness"] });
-    // APN still gets a choice: in person suggested, phone advice and virtual remain available.
-    expect(r.options).toEqual(["in_person_actu", "phone_advice", "virtual_visit"]);
+    expect(r.keyQuestions.concern).toBe("yes");
+    expect(r.flags).toContainEqual({ kind: "concern_questionnaire", items: ["wound_redness"] });
+    expect(r.options).toEqual(["in_person_actu", "phone_advice"]);
   });
 
-  it("each symptom item is a red flag (fever, chest pain/SOB, dizziness/HR/BP)", () => {
-    for (const id of ["sym_fever", "sym_chest_pain_sob", "sym_dizzy_hr_bp", "wound_opening", "wound_protruding"] as const) {
-      const r = computeSuitability({ ...base, answers: { ...ALL_CLEAR, [id]: "yes" } });
-      expect(r.apnAttention).toBe(true);
+  it("every Table 9 concern item counts as a concern", () => {
+    for (const i of ITEMS.filter((x) => x.concernWhen && x.required)) {
+      const r = computeSuitability({ ...base, answers: { ...ALL_CLEAR, [i.id]: i.concernWhen } });
+      expect(r.keyQuestions.concern, i.id).toBe("yes");
     }
   });
 
-  it("a photo finding at/above the 0.5 confidence threshold is a red flag", () => {
+  it("sutures to remove and no concern → suture removal closer to home (or ACTU), −20 points", () => {
+    const r = computeSuitability({ ...base, closure: "retention_or_stay_sutures" });
+    expect(r.score).toBe(80);
+    expect(r.keyQuestions.sutures).toBe("yes");
+    expect(r.options).toEqual(["closer_to_home", "in_person_actu"]);
+  });
+
+  it("any doubt stays in person: missing photo or incomplete answers", () => {
+    for (const photo of [null, { ...CLEAN_PHOTO, usable: false }]) {
+      const r = computeSuitability({ ...base, photo });
+      expect(r.score).toBe(67);
+      expect(r.keyQuestions.concern).toBe("uncertain");
+      expect(r.options[0]).toBe("in_person_actu");
+    }
+    const r = computeSuitability({ ...base, answers: { ...ALL_CLEAR, nausea: undefined } });
+    expect(r.flags).toContainEqual({ kind: "questionnaire_incomplete" });
+    expect(r.options[0]).toBe("in_person_actu");
+  });
+
+  it("unknown closure is a doubt too: in person first, −20, flagged", () => {
+    const r = computeSuitability({ ...base, closure: "unknown", orNoteFound: false });
+    expect(r.score).toBe(77);
+    expect(r.flags).toContainEqual({ kind: "closure_unknown" });
+    expect(r.options[0]).toBe("in_person_actu");
+  });
+
+  it("a patient who prefers to come in keeps the in-person visit as the suggestion", () => {
+    const r = computeSuitability({ ...base, answers: { ...ALL_CLEAR, preference: "in_person" } });
+    expect(r.options[0]).toBe("in_person_actu");
+    expect(r.flags).toContainEqual({ kind: "prefers_in_person" });
+    expect(r.score).toBe(100);
+  });
+
+  it("digital readiness: video 10, otherwise phone 5; phone preference gives a phone visit", () => {
+    expect(digitalReadiness(ALL_CLEAR)).toBe("video");
+    const noNet = { ...ALL_CLEAR, has_internet: "no" as const };
+    expect(digitalReadiness(noNet)).toBe("phone");
+    const r = computeSuitability({ ...base, answers: noNet });
+    expect(r.score).toBe(95);
+    expect(r.options[0]).toBe("virtual_visit");
+    expect(r.virtualMode).toBe("phone");
+    expect(computeSuitability({ ...base, answers: { ...ALL_CLEAR, preference: "phone" } }).virtualMode).toBe("phone");
+  });
+
+  it("a photo finding at/above the 0.5 confidence threshold is a concern", () => {
     const photo: PhotoFindings = { ...CLEAN_PHOTO, findings: { ...CLEAN_PHOTO.findings, drainage: { present: true, confidence: 0.5, evidence: "serous drainage at lower pole" } } };
     const r = computeSuitability({ ...base, photo });
     expect(r.flags).toContainEqual({ kind: "red_flag_photo", findings: ["drainage"] });
-    expect(r.apnAttention).toBe(true);
-    // 3 of 4 findings absent with confidence 1 → round(30 * 3/4) = 23
+    expect(r.keyQuestions.concern).toBe("yes");
     expect(r.components.find((c) => c.key === "woundPhotoReassuring")!.points).toBe(23);
   });
 
-  it("a low-confidence 'present' finding below threshold loses points but is not a red flag", () => {
+  it("a low-confidence 'present' finding below threshold loses points but is not a concern", () => {
     const photo: PhotoFindings = { ...CLEAN_PHOTO, findings: { ...CLEAN_PHOTO.findings, spreading_redness: { present: true, confidence: 0.3, evidence: "" } } };
     const r = computeSuitability({ ...base, photo });
     expect(r.flags.some((f) => f.kind === "red_flag_photo")).toBe(false);
     expect(r.score).toBe(93);
   });
 
-  it("photo confidence scales the photo component", () => {
-    const f = { present: false, confidence: 0.8, evidence: "" };
-    const photo: PhotoFindings = { usable: true, findings: { incision_opening: f, drainage: f, spreading_redness: f, protruding_suture_or_wire: f } };
-    expect(computeSuitability({ ...base, photo }).components.find((c) => c.key === "woundPhotoReassuring")!.points).toBe(24);
-  });
-
-  it("no photo / unusable photo: 0 photo points, −3 completeness, flagged", () => {
-    for (const photo of [null, { ...CLEAN_PHOTO, usable: false }]) {
-      const r = computeSuitability({ ...base, photo });
-      expect(r.score).toBe(67);
-      expect(r.flags).toContainEqual({ kind: "photo_missing_or_unusable" });
-    }
-  });
-
-  it("retention/stay sutures: −20 points and BOTH suture options for the APN (owner decision D-1)", () => {
-    const r = computeSuitability({ ...base, closure: "retention_or_stay_sutures" });
-    expect(r.score).toBe(80);
-    expect(r.options).toEqual(["local_suture_removal_plus_apn_check", "in_person_actu"]);
-  });
-
-  it("unknown closure: −20 and flagged", () => {
-    const r = computeSuitability({ ...base, closure: "unknown", orNoteFound: false });
-    expect(r.score).toBe(77);
-    expect(r.flags).toContainEqual({ kind: "closure_unknown" });
-  });
-
-  it("digital readiness: video 10, phone only 5, none 0; any 'No' in section 3 → phone visit or local support", () => {
-    expect(digitalReadiness(ALL_CLEAR)).toBe("video");
-    const phone = { ...ALL_CLEAR, pt_internet: "no" as const };
-    expect(digitalReadiness(phone)).toBe("phone");
-    expect(computeSuitability({ ...base, answers: phone }).score).toBe(95);
-    expect(computeSuitability({ ...base, answers: phone }).options[0]).toBe("phone_visit_or_local_support");
-    const none = { ...ALL_CLEAR, pt_willing_video_phone: "no" as const };
-    expect(digitalReadiness(none)).toBe("none");
-    expect(computeSuitability({ ...base, answers: none }).score).toBe(90);
-  });
-
-  it("incomplete questionnaire loses the questionnaire completeness points and is flagged", () => {
-    const r = computeSuitability({ ...base, answers: { ...ALL_CLEAR, pt_internet: undefined } });
-    expect(r.flags).toContainEqual({ kind: "questionnaire_incomplete" });
-    expect(r.components.find((c) => c.key === "dataCompleteness")!.points).toBe(6);
-  });
-
-  it("the glycemia flag draws APN attention but never changes the score", () => {
+  it("the glycemia flag draws APN attention but never changes the score or the setting", () => {
     const glycemia = { diabetic: true, flag: true, reasons: [{ kind: "hba1c_high" as const, valuePercent: 8.2, date: "2026-10-01" }], latestHba1c: null, maxRecentGlucose: null };
     const r = computeSuitability({ ...base, glycemia });
     expect(r.score).toBe(100);
@@ -131,9 +188,9 @@ describe("suitability index (weights 30/30/20/10/10)", () => {
   });
 
   it("components always sum to the score and never exceed 100", () => {
-    const r = computeSuitability({ ...base, closure: "retention_or_stay_sutures", answers: { ...ALL_CLEAR, sym_fever: "yes" } });
-    expect(r.components.reduce((s, c) => s + c.points, 0)).toBe(r.score);
-    expect(r.components.reduce((s, c) => s + c.max, 0)).toBe(100);
+    const r = computeSuitability({ ...base, closure: "retention_or_stay_sutures", answers: { ...ALL_CLEAR, fever: "yes" } });
+    expect(r.components.reduce((sum, c) => sum + c.points, 0)).toBe(r.score);
+    expect(r.components.reduce((sum, c) => sum + c.max, 0)).toBe(100);
   });
 });
 

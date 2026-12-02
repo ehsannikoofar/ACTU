@@ -7,7 +7,7 @@ export const DEFAULT_FACE_ID = "rc6fedbe63ea"; // Option A, chosen by the projec
 export async function upsertPal({ apiKey, publicBaseUrl, secret, palId, faceId = DEFAULT_FACE_ID }) {
   const llm = { model: "actu-claude", base_url: `${publicBaseUrl.replace(/\/$/, "")}/api/avatar/llm`, api_key: secret, speculative_inference: false };
   const pal = {
-    pal_name: "ACTU Virtual Assistant (Alex)",
+    pal_name: "ACTU Virtual Assistant (Kory)",
     system_prompt:
       "Conversation logic is provided by the ACTU backend through a custom LLM. The assistant is an AI, not a nurse or a doctor, and only collects pre-visit questionnaire answers.",
     pipeline_mode: "full",
@@ -25,7 +25,9 @@ export async function upsertPal({ apiKey, publicBaseUrl, secret, palId, faceId =
   // Reuse the account's existing ACTU avatar (by name) so repeated runs never create duplicates.
   if (!palId) {
     const list = await call("GET", "/pals?limit=100");
-    palId = (list.data ?? []).find((p) => p.pal_name === pal.pal_name)?.pal_id;
+    // V3 renamed the assistant from Alex to Kory: reuse (and rename) the V2 avatar if that is what exists.
+    const names = [pal.pal_name, "ACTU Virtual Assistant (Alex)"];
+    palId = (list.data ?? []).find((p) => names.includes(p.pal_name))?.pal_id;
   }
   if (palId) {
     await call("PATCH", `/pals/${palId}`, [

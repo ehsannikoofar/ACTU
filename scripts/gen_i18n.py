@@ -105,22 +105,8 @@ for key,en,fr in [("invite_sent","MyChart questionnaire and photo request sent (
 for key,en,fr in [("invite","Next: MyChart questionnaire","Prochaine étape : questionnaire MyChart"),("reminder","Next: reminder if no response","Prochaine étape : rappel si aucune réponse"),("call","Next: agent call","Prochaine étape : appel de l'agent"),("visit","Follow-up visit","Visite de suivi")]:
     k(f"next.{key}",en,fr)
 
-# Questionnaire
-Q = [("wound_opening","Opening or gap in the incision?","Ouverture ou écart dans l'incision?","incision opening","ouverture de l'incision"),
-     ("wound_drainage_redness","Drainage or spreading redness?","Écoulement ou rougeur qui s'étend?","drainage/redness","écoulement/rougeur"),
-     ("wound_protruding","Protruding suture or wire?","Point de suture ou fil qui dépasse?","protruding suture/wire","suture/fil qui dépasse"),
-     ("sym_fever","Fever or chills?","Fièvre ou frissons?","fever/chills","fièvre/frissons"),
-     ("sym_chest_pain_sob","New or worse chest pain or shortness of breath?","Douleur thoracique nouvelle ou pire, ou essoufflement?","chest pain/SOB","douleur thoracique/essoufflement"),
-     ("sym_dizzy_hr_bp","Dizziness or abnormal heart rate / blood pressure?","Étourdissements ou fréquence cardiaque / pression artérielle anormale?","dizziness/HR/BP","étourdissements/FC/PA"),
-     ("pt_device_camera","Smartphone or tablet with a camera?","Téléphone intelligent ou tablette avec caméra?","no camera device","pas d'appareil avec caméra"),
-     ("pt_internet","Reliable internet access?","Accès Internet fiable?","no reliable internet","pas d'Internet fiable"),
-     ("pt_can_send_photo","Able to send a wound photo (alone or with help from family)?","Capable d'envoyer une photo de la plaie (seul ou avec l'aide de la famille)?","can't send photo","ne peut pas envoyer de photo"),
-     ("pt_willing_video_phone","Willing to have a video or phone visit?","Prêt à avoir une visite par vidéo ou téléphone?","not willing (video/phone)","refuse vidéo/téléphone")]
-for id_,en,fr,se,sf in Q:
-    k(f"q.{id_}",en,fr); k(f"qshort.{id_}",se,sf)
-k("section.wound","1 · Wound (from photo)","1 · Plaie (d'après la photo)")
-k("section.symptoms","2 · Symptoms","2 · Symptômes")
-k("section.patient","3 · Patient","3 · Patient")
+# Questionnaire — V3: item and section labels live with the definition (lib/pathway/questionnaire.ts, report Table 9).
+k("q.required","Required","Obligatoire"); k("q.optional","Optional","Facultatif")
 
 # Findings / closure / comps / routes
 for key,en,fr in [("incision_opening","Incision opening or gap","Ouverture ou écart de l'incision"),("drainage","Drainage","Écoulement"),("spreading_redness","Spreading redness","Rougeur qui s'étend"),("protruding_suture_or_wire","Protruding suture or wire","Suture ou fil qui dépasse")]:
@@ -130,11 +116,11 @@ k("closure.retention_or_stay_sutures","Retention/stay sutures — removal needed
 k("closure.unknown","Closure method unknown","Méthode de fermeture inconnue")
 for key,en,fr in [("noQuestionnaireRedFlags","No questionnaire red flags","Aucun signal d'alarme au questionnaire"),("woundPhotoReassuring","Wound photo reassuring","Photo de la plaie rassurante"),("noHandsOnNeed","No hands-on need (absorbable closure)","Aucun soin manuel requis (fermeture résorbable)"),("digitalReadiness","Digital readiness","Préparation numérique"),("dataCompleteness","Complete data","Données complètes")]:
     k(f"comp.{key}",en,fr)
-R = [("virtual_visit","Virtual visit with the APN (video or phone)","Visite virtuelle avec l'IPA (vidéo ou téléphone)","No sutures to remove and no red flags; surgeon reviews the photo.","Aucune suture à retirer ni signal d'alarme; le chirurgien examine la photo."),
-     ("phone_visit_or_local_support","Phone visit or local support","Visite téléphonique ou soutien local","For patients without a device, internet or ability to send a photo.","Pour les patients sans appareil, Internet ou capacité d'envoyer une photo."),
-     ("local_suture_removal_plus_apn_check","Local suture removal + short APN virtual check","Retrait local des sutures + brève vérification virtuelle par l'IPA","Family physician, community nurse (Ontario Health atHome) or CLSC removes the sutures close to home.","Le médecin de famille, une infirmière communautaire (Santé à domicile Ontario) ou le CLSC retire les sutures près du domicile."),
-     ("in_person_actu","In-person ACTU visit","Visite en personne à l'UTCA","Examination or treatment needed; sutures removed at the same visit if present.","Examen ou traitement nécessaire; sutures retirées à la même visite s'il y a lieu."),
-     ("phone_advice","Phone advice (APN)","Conseils téléphoniques (IPA)","Minor issue the APN can manage remotely, with a low threshold to bring the patient in.","Problème mineur que l'IPA peut gérer à distance, avec un seuil bas pour faire venir le patient.")]
+# The report's four follow-up settings (Figure 7)
+R = [("virtual_visit","Virtual visit with the cardiac surgeon","Visite virtuelle avec le chirurgien cardiaque","No new concern and no sutures to remove: video or phone, by readiness and preference.","Aucune nouvelle préoccupation et aucune suture à retirer : vidéo ou téléphone, selon la capacité et la préférence."),
+     ("closer_to_home","Suture removal closer to home + short APN virtual check","Retrait des sutures près du domicile + brève vérification virtuelle par l'IPA","Family doctor or NP, community nursing (Ontario Health atHome / CLSC), walk-in clinic or community hospital (report Table 11).","Médecin de famille ou IP, soins infirmiers communautaires (Santé à domicile Ontario / CLSC), clinique sans rendez-vous ou hôpital communautaire (tableau 11 du rapport)."),
+     ("in_person_actu","In-person ACTU visit","Visite en personne à l'UTCA","New concern, any doubt, or the patient prefers to come in. Sutures removed at the same visit if present.","Nouvelle préoccupation, doute, ou le patient préfère venir. Sutures retirées à la même visite s'il y a lieu."),
+     ("phone_advice","Phone advice for a minor issue","Conseils téléphoniques pour un problème mineur","Minor issue the APN can manage remotely, with a low threshold to bring the patient in.","Problème mineur que l'IPA peut gérer à distance, avec un seuil bas pour faire venir le patient.")]
 for id_,en,fr,he,hf in R:
     k(f"route.{id_}",en,fr); k(f"routeHelp.{id_}",he,hf)
 
@@ -144,6 +130,13 @@ k("flag.redPhoto","photo shows {items}","la photo montre : {items}")
 k("flag.glycemia","glycemic control — {reasons}","contrôle glycémique — {reasons}")
 k("flag.qIncomplete","questionnaire incomplete","questionnaire incomplet")
 k("flag.photoMissing","no usable wound photo","aucune photo de plaie utilisable")
+k("flag.prefersInPerson","patient prefers an in-person visit","le patient préfère une visite en personne")
+k("flag.digitalBarrier","access barrier: {items}","obstacle d'accès : {items}")
+k("kq.title","The two key questions (report Table 8)","Les deux questions clés (tableau 8 du rapport)")
+k("kq.sutures","1. Sutures to remove?","1. Sutures à retirer?")
+k("kq.concern","2. New or ongoing clinical concern?","2. Préoccupation clinique nouvelle ou persistante?")
+k("kq.yes","Yes","Oui"); k("kq.no","No","Non"); k("kq.unknown","Not in the OR note","Absent du protocole opératoire"); k("kq.uncertain","Uncertain — data missing (report: any doubt stays in person)","Incertain — données manquantes (rapport : tout doute reste en personne)")
+k("vm.video","by video","par vidéo"); k("vm.phone","by phone","par téléphone")
 k("flag.closureUnknown","closure method not found in the OR note","méthode de fermeture absente du protocole opératoire")
 k("gly.hba1c","HbA1c {v}% on {d} (above 7.0% target)","HbA1c {v} % le {d} (au-dessus de la cible de 7,0 %)")
 k("gly.glucose","glucose {v} mmol/L on {d} (above 10.0)","glycémie {v} mmol/L le {d} (au-dessus de 10,0)")
@@ -190,13 +183,31 @@ k("as.running","Assistant started.","Assistant lancé.")
 k("as.finished","Assistant finished.","Assistant terminé.")
 k("as.progress","Assistant progress","Progression de l'assistant")
 k("as.liveTrace","Live MCP tool calls","Appels d'outils MCP en direct")
-for key,en,fr in [("photo","Reviewing the wound photo","Examen de la photo de la plaie"),("chart","Researching the Epic chart via MCP","Consultation du dossier Epic par MCP"),("glycemia","Checking glycemic control","Vérification du contrôle glycémique"),("index","Calculating the Suitability Index","Calcul de l'indice d'aptitude")]:
+for key,en,fr in [("photo","Reviewing the wound photo","Examen de la photo de la plaie"),("chart","Researching the Epic chart via MCP, with the reference books","Consultation du dossier Epic par MCP, avec les ouvrages de référence"),("glycemia","Checking glycemic control","Vérification du contrôle glycémique"),("index","Applying the pathway (2 questions → 4 settings)","Application du cheminement (2 questions → 4 milieux)"),("evidence","Finding the latest evidence (Arca)","Recherche des données récentes (Arca)")]:
     k(f"as.step.{key}",en,fr)
 for key,en,fr in [("idle","waiting","en attente"),("run","in progress","en cours"),("done","done","terminé"),("skip","skipped","sauté")]:
     k(f"as.state.{key}",en,fr)
 k("as.index","Virtual-care Suitability Index","Indice d'aptitude aux soins virtuels")
 k("as.indexAria","Suitability index {score} out of 100","Indice d'aptitude {score} sur 100")
 k("as.illustrative","Illustrative — not a validated model. The breakdown below shows where every point comes from.","Illustratif — modèle non validé. La ventilation ci-dessous montre l'origine de chaque point.")
+k("br.suggested","Suggested follow-up","Suivi suggéré")
+k("br.apnDecides","AI suggests from the report's pathway; the APN decides.","L'IA suggère selon le cheminement du rapport; l'IPA décide.")
+k("br.observations","Key observations","Observations clés")
+k("br.citeTitle","From the ACTU reference books","Tiré des ouvrages de référence de l'UTCA")
+k("br.photoUsable","Usable photo","Photo utilisable"); k("br.photoNotUsable","Photo not usable","Photo inutilisable")
+k("br.noFindings","no concerning findings","aucune constatation préoccupante")
+k("br.context","Context (informs, never excludes)","Contexte (éclaire, n'exclut jamais)")
+k("br.contextNote","Per the 2026 chart review, no patient characteristic predicted a concern: these inform the APN's judgment only.","Selon la revue de dossiers de 2026, aucune caractéristique ne prédisait une préoccupation : elles éclairent seulement le jugement de l'IPA.")
+k("br.references","Textbook notes ({n})","Notes des manuels ({n})")
+k("br.referencesNote","Reviewed knowledge cards from Harrison's, Braunwald's and Toronto Notes, with page numbers. Checked word for word against the books by npm run refs:check.","Fiches de connaissances révisées tirées de Harrison, Braunwald et Toronto Notes, avec les pages. Vérifiées mot à mot contre les ouvrages par npm run refs:check.")
+k("br.evidence","Latest evidence (Arca: PubMed, Cochrane, guidelines)","Données récentes (Arca : PubMed, Cochrane, lignes directrices)")
+k("br.evidenceNote","Generic topic searches only; no patient information is sent. Open a paper to verify.","Recherches par sujet seulement; aucune information sur le patient n'est envoyée. Ouvrez un article pour vérifier.")
+k("br.evidenceOff","Evidence search is turned off (ARCA_ENABLED=false).","La recherche de données est désactivée (ARCA_ENABLED=false).")
+k("br.evidenceUnavailable","Evidence search unavailable right now; the brief does not depend on it.","Recherche de données indisponible pour l'instant; le résumé n'en dépend pas.")
+k("br.cited","cited {n}×","cité {n} fois")
+k("br.breakdown","Index breakdown ({score}/100)","Détail de l'indice ({score}/100)")
+for key,en,fr in [("questionnaire","patient","patient"),("photo","photo","photo"),("or_note","OR note","protocole op."),("history","history","antécédents"),("medications","medications","médicaments"),("labs","labs","analyses"),("vitals","vitals","signes vitaux")]:
+    k(f"src.{key}",en,fr)
 k("as.flags","Flags for APN attention","Signalements pour l'attention de l'IPA")
 k("as.noFlags","No red flags or attention flags.","Aucun signal d'alarme ni signalement.")
 k("as.redFlag","Red flag","Signal d'alarme"); k("as.attention","Attention","Attention"); k("as.dataGap","Data gap","Donnée manquante")
@@ -252,8 +263,12 @@ k("ci.photoHelp","Demo: choose a synthetic photo (no real patient images are use
 k("ci.suggested","Suggested for this demo patient: {name}.","Suggérée pour ce patient de démo : {name}.")
 k("ci.submit","Send to my care team","Envoyer à mon équipe de soins")
 k("ci.sent","Sent. Your care team will review your answers before your visit.","Envoyé. Votre équipe de soins examinera vos réponses avant votre visite.")
+k("ci.readings","Add home readings (optional)","Ajouter des mesures à domicile (facultatif)")
+k("ci.readingsHelp","Only if you have the devices. Leave blank otherwise.","Seulement si vous avez les appareils. Sinon, laissez vide.")
+k("ci.progress","{done} of {total} answered","{done} sur {total} répondues")
+k("ci.photoFirst","Your photo","Votre photo")
 k("ci.missing","Please answer all questions ({n} left).","Veuillez répondre à toutes les questions (il en reste {n}).")
-for key,en,fr in [("wound-healing.jpg","Healing well","Bonne guérison"),("wound-retention-sutures.jpg","Retention sutures in place","Sutures de rétention en place"),("wound-redness-drainage.jpg","Redness and drainage","Rougeur et écoulement"),("wound-gap.jpg","Gap in the incision","Écart dans l'incision"),("wound-protruding-wire.jpg","Protruding wire","Fil qui dépasse")]:
+for key,en,fr in [("wound-blurry.jpg","Blurry, too dark (retake demo)","Floue, trop sombre (démo de reprise)"),("wound-healing.jpg","Healing well","Bonne guérison"),("wound-retention-sutures.jpg","Retention sutures in place","Sutures de rétention en place"),("wound-redness-drainage.jpg","Redness and drainage","Rougeur et écoulement"),("wound-gap.jpg","Gap in the incision","Écart dans l'incision"),("wound-protruding-wire.jpg","Protruding wire","Fil qui dépasse")]:
     k(f"photo.{key}",en,fr)
 
 # Call
@@ -329,20 +344,20 @@ k("demo.audit.time","Time","Heure"); k("demo.audit.actor","Who","Qui"); k("demo.
 k("av.aiBadge","AI Assistant","Assistant IA")
 k("av.aiBadgeLong","AI Assistant — not a nurse or a doctor","Assistant IA — pas une infirmière ni un médecin")
 k("av.identity","Virtual assistant","Assistant virtuel")
-k("av.name","Alex — ACTU virtual assistant","Alex — assistant virtuel de l'UTCA")
+k("av.name","Kory — ACTU virtual assistant","Kory — assistant virtuel de l'UTCA")
 k("av.language","Language","Langue")
 k("av.startTitle","Talk with our virtual assistant","Discutez avec notre assistant virtuel")
 k("av.startBody","Instead of filling out the form, you can answer the same 10 short questions by talking or typing. Your care team reviews your answers before your visit.","Au lieu de remplir le formulaire, vous pouvez répondre aux mêmes 10 courtes questions en parlant ou en écrivant. Votre équipe de soins examine vos réponses avant votre visite.")
-k("av.disclosure","Alex is an AI assistant, not a nurse or a doctor. It cannot give medical advice.","Alex est un assistant d'intelligence artificielle, pas une infirmière ni un médecin. Il ne peut pas donner de conseils médicaux.")
+k("av.disclosure","Kory is an AI assistant, not a nurse or a doctor. It cannot give personal medical advice.","Kory est un assistant d'intelligence artificielle, pas une infirmière ni un médecin. Il ne peut pas donner de conseils médicaux.")
 k("av.startText","Start","Commencer")
-k("av.startVideoPrimary","Talk with Alex (video and voice)","Parler avec Alex (vidéo et voix)")
+k("av.startVideoPrimary","Talk with Kory (video and voice)","Parler avec Kory (vidéo et voix)")
 k("av.startTextSecondary","Prefer to type? Use text chat","Vous préférez écrire? Utilisez le clavardage")
-k("av.permissionHint","Your browser will ask to use your camera and microphone so Alex can hear you.","Votre navigateur vous demandera d'utiliser votre caméra et votre microphone pour qu'Alex puisse vous entendre.")
+k("av.permissionHint","Your browser will ask to use your camera and microphone so Kory can hear you.","Votre navigateur vous demandera d'utiliser votre caméra et votre microphone pour qu'Kory puisse vous entendre.")
 k("av.videoOffPresenter","Presenter note: the live video avatar is off. Start the app with “npm run avatar” (needs the Claude and Tavus keys in .env) to turn it on.","Note pour la présentation : l'avatar vidéo est désactivé. Démarrez l'application avec « npm run avatar » (clés Claude et Tavus dans .env) pour l'activer.")
 k("av.emergency","If you have an emergency, call 911.","En cas d'urgence, composez le 911.")
 k("av.videoArea","Video","Vidéo")
 k("av.textModeOn","Text chat is on. You can switch to video at any time.","Le clavardage est activé. Vous pouvez passer à la vidéo en tout temps.")
-k("av.startVideo","Talk with Alex by video","Parler avec Alex en vidéo")
+k("av.startVideo","Talk with Kory by video","Parler avec Kory en vidéo")
 k("av.switchToText","Switch to text","Passer au texte")
 k("av.videoUnavailable","Video is not set up on this computer — text chat works the same way.","La vidéo n'est pas configurée sur cet ordinateur — le clavardage fonctionne de la même façon.")
 k("av.videoTip","Speak normally. Captions of both sides appear here.","Parlez normalement. Les sous-titres des deux côtés s'affichent ici.")
@@ -351,6 +366,13 @@ k("av.videoFailed","The video could not start or was interrupted. We switched to
 k("av.videoNoMinutes","Video is not available right now. We switched to text chat — your answers are kept.","La vidéo n'est pas disponible pour le moment. Nous sommes passés au clavardage — vos réponses sont conservées.")
 k("av.videoStopped","Switched to text chat. Your answers are kept.","Passage au clavardage. Vos réponses sont conservées.")
 k("av.videoDoneSubmitted","Thank you — your answers were sent. The video call has ended.","Merci — vos réponses ont été envoyées. L'appel vidéo est terminé.")
+k("av.photoTitle","📸 Photo of your incision","📸 Photo de votre incision")
+k("av.photoTips","Good light, no flash · whole incision, top to bottom · phone about 30 cm (1 foot) away, straight above · ask someone to help if you can","Bonne lumière, sans flash · toute l'incision, du haut jusqu'en bas · téléphone à environ 30 cm, droit au-dessus · demandez de l'aide si possible")
+k("av.photoTake","Take a photo","Prendre une photo")
+k("av.photoChecking","Checking the photo…","Vérification de la photo…")
+k("av.photoAttempt","Try {n} of {max}","Essai {n} sur {max}")
+k("av.photoDemo","Demo: use a sample photo","Démo : utiliser une photo d'exemple")
+k("av.photoPrivacy","Your photo goes only to your care team, not to the video service.","Votre photo va seulement à votre équipe de soins, pas au service vidéo.")
 k("av.photoAdd","Add a photo of your incision","Ajouter une photo de votre incision")
 k("av.photoChange","Change the photo","Changer la photo")
 k("av.photoLegend","Photo of your incision","Photo de votre incision")

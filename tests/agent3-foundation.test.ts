@@ -3,20 +3,29 @@ import { answersFromResponse, fhirQuestionnaire, fhirQuestionnaireResponse, QUES
 import { checkToken, hashToken, linkExpiry, looksLikeToken, mintRecord } from "@/lib/avatar/link-core";
 import { ITEMS, type Answers } from "@/lib/pathway/questionnaire";
 
-const answers: Answers = Object.fromEntries(ITEMS.map((i, k) => [i.id, k % 3 === 0 ? "yes" : "no"]));
+const answers: Answers = {
+  wound_open: "no", wound_fluid: "yes", wound_fluid_type: ["clear", "bloody"], wound_redness: "no", sternum_click: "yes", photo_sent: "yes",
+  pain_score: 4, pain_worse: "no", pain_controlled: "yes", fever: "no", breathless: "no", chest_pain: "no", nausea: "no", meds_taken: "yes",
+  has_device: "yes", has_internet: "yes", can_video: "yes", preference: "video", family_doctor: "no",
+  temp_c: 37.2, heart_rate: 84, other: "Itchy scar.",
+};
 
 describe("FHIR Questionnaire (one definition for all channels)", () => {
   const q = fhirQuestionnaire();
-  it("has 3 groups and the 10 boolean items with EN text and FR translations", () => {
+  it("has the 911 banner, the report's 6 sections and every Table 9 item, with FR translations", () => {
     expect(q.resourceType).toBe("Questionnaire");
-    expect(q.item).toHaveLength(3);
-    const leaves = q.item.flatMap((g) => g.item);
+    expect(q.version).toBe("2.0.0");
+    expect(q.item[0]).toMatchObject({ linkId: "emergency", type: "display" });
+    const groups = q.item.slice(1) as Array<{ item: Array<{ linkId: string; type: string; text: string; _text: unknown; enableWhen?: unknown }> }>;
+    expect(groups).toHaveLength(6);
+    const leaves = groups.flatMap((g) => g.item);
     expect(leaves.map((l) => l.linkId)).toEqual(ITEMS.map((i) => i.id));
     for (const l of leaves) {
-      expect(l.type).toBe("boolean");
-      expect(l.text.length).toBeGreaterThan(5);
+      expect(l.text.length).toBeGreaterThan(3);
       expect(JSON.stringify(l._text)).toContain('"lang","valueCode":"fr-CA"');
     }
+    expect(leaves.find((l) => l.linkId === "pain_score")!.type).toBe("integer");
+    expect(leaves.find((l) => l.linkId === "wound_fluid_type")!.enableWhen).toEqual([{ question: "wound_fluid", operator: "=", answerBoolean: true }]);
   });
 
   it("QuestionnaireResponse is identical across form, call and avatar except the channel tag", () => {
@@ -31,7 +40,7 @@ describe("FHIR Questionnaire (one definition for all channels)", () => {
 
   it("round-trips to the same answers and marks partial responses in-progress", () => {
     expect(answersFromResponse(fhirQuestionnaireResponse({ patientId: "p", answers, authored: "x", channel: "avatar" }))).toEqual(answers);
-    expect(fhirQuestionnaireResponse({ patientId: "p", answers: { sym_fever: "no" }, authored: "x", channel: "avatar" }).status).toBe("in-progress");
+    expect(fhirQuestionnaireResponse({ patientId: "p", answers: { fever: "no" }, authored: "x", channel: "avatar" }).status).toBe("in-progress");
   });
 });
 

@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { RouteOption } from "@/lib/pathway/suitability";
+import type { Setting } from "@/lib/pathway/suitability";
 import { useI18n } from "../../i18n-client";
 
 export function DecisionForm({
@@ -12,14 +12,14 @@ export function DecisionForm({
   distanceKm,
 }: {
   enrollmentId: string;
-  options: RouteOption[];
-  suggested: RouteOption | null;
-  existing: { route: RouteOption; note: string; by: string; at: string } | null;
+  options: Setting[];
+  suggested: Setting | null;
+  existing: { route: Setting; note: string; by: string; at: string } | null;
   distanceKm: number;
 }) {
   const { t } = useI18n();
   const router = useRouter();
-  const [route, setRoute] = useState<RouteOption | "">(existing?.route ?? "");
+  const [route, setRoute] = useState<Setting | "">(existing?.route ?? "");
   const [note, setNote] = useState(existing?.note ?? "");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "danger"; text: string } | null>(null);
@@ -61,7 +61,7 @@ export function DecisionForm({
               <br />
               <span className="small muted">
                 {t(`routeHelp.${o}`)}
-                {(o === "local_suture_removal_plus_apn_check" || o === "in_person_actu") && ` ${t("dec.distance", { km: distanceKm })}`}
+                {o === "in_person_actu" && ` ${t("dec.distance", { km: distanceKm })}`}
               </span>
             </span>
           </label>

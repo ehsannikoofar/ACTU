@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { enrollmentOr404, requirePatient, sameOrigin } from "@/lib/guards";
-import { ITEM_IDS, type Answers } from "@/lib/pathway/questionnaire";
+import { ITEMS, isEnabled, missingItems, normalizeAnswer, type Answers } from "@/lib/pathway/questionnaire";
 import { recordScreening, savePhotoFromSynthetic } from "@/lib/service";
 import { enrollmentState, update } from "@/lib/store";
 import { now } from "@/lib/clock";
@@ -14,11 +14,15 @@ export async function POST(req: Request, ctx: RouteContext<"/api/patients/[id]/q
   if (!g.ok) return g.res;
   const body = (await req.json()) as { answers?: Record<string, unknown>; syntheticPhoto?: string | null };
   const answers: Answers = {};
-  for (const id of ITEM_IDS) {
-    const v = body.answers?.[id];
-    if (v === "yes" || v === "no") answers[id] = v;
+  for (const item of ITEMS) {
+    const raw = body.answers?.[item.id];
+    if (raw === undefined || raw === null || raw === "") continue;
+    const v = normalizeAnswer(item, raw);
+    if (v !== null) answers[item.id] = v;
   }
-  if (Object.keys(answers).length !== ITEM_IDS.length) return NextResponse.json({ error: "Please answer every question." }, { status: 400 });
+  // Drop answers to questions that do not apply (e.g. fluid type when no fluid is leaking).
+  for (const item of ITEMS) if (!isEnabled(item, answers)) delete answers[item.id];
+  if (missingItems(answers).length) return NextResponse.json({ error: "Please answer every required question." }, { status: 400 });
   if (body.syntheticPhoto) {
     const file = savePhotoFromSynthetic(e.value.id, body.syntheticPhoto);
     update(() => {

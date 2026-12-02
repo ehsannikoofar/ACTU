@@ -7,11 +7,10 @@ import { clinicalNote } from "@/lib/epic/resources";
 import { writeToEpic } from "@/lib/epic/writer";
 import { enrollmentOr404, requireClinician, sameOrigin } from "@/lib/guards";
 import type { AssistantResult } from "@/lib/agents/assistant";
-import type { RouteOption } from "@/lib/pathway/suitability";
+import { SETTINGS, type Setting } from "@/lib/pathway/suitability";
 import { latestEncounterId } from "@/lib/service";
 import { enrollmentState, update } from "@/lib/store";
 
-const ROUTES: RouteOption[] = ["virtual_visit", "phone_visit_or_local_support", "local_suture_removal_plus_apn_check", "in_person_actu", "phone_advice"];
 
 // The APN's decision. The assistant never applies a route; only this clinician action does.
 // Files ONE clinical note to Epic with the screening answers, the assistant's findings and the decision.
@@ -22,8 +21,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/patients/[id]/d
   const g = await requireClinician();
   if (!g.ok) return g.res;
   const body = (await req.json()) as { route?: string; note?: string };
-  if (!ROUTES.includes(body.route as RouteOption)) return NextResponse.json({ error: "Choose a follow-up option." }, { status: 400 });
-  const route = body.route as RouteOption;
+  if (!SETTINGS.includes(body.route as Setting)) return NextResponse.json({ error: "Choose a follow-up option." }, { status: 400 });
+  const route = body.route as Setting;
   const note = String(body.note ?? "").slice(0, 2000);
   const at = now().toISOString();
   const st = enrollmentState(e.value.id);

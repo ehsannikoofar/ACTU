@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type Lang = "en" | "fr";
 interface View {
   lang: Lang;
-  phase: "collecting" | "confirming" | "submitted" | "ended";
+  phase: "collecting" | "photo" | "confirming" | "submitted" | "ended";
   answered: number;
+  photoAttempts?: number;
   turns: { role: "assistant" | "patient" | "system"; text: string; via: "text" | "video" }[];
   video: { active: boolean } | null;
 }
@@ -17,6 +18,30 @@ interface CallFrame {
   leave(): Promise<unknown>;
   destroy(): Promise<void>;
   on(ev: string, cb: (e?: unknown) => void): CallFrame;
+  sendAppMessage(data: unknown, to?: string): unknown;
+}
+
+const MAX_PHOTO_ATTEMPTS = 3;
+
+/** Resize a camera photo in the browser (max 1600 px, JPEG) so uploads stay small and fast. */
+async function resizeImage(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, fail) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => fail(new Error("Could not read the photo"));
+      i.src = url;
+    });
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function AssistantClient({ initial, dicts, photos, videoAvailable, total }: { initial: View; dicts: Record<Lang, Dict>; photos: string[]; videoAvailable: boolean; total: number }) {
@@ -26,8 +51,9 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [showPhotos, setShowPhotos] = useState(false);
-  const [photoSent, setPhotoSent] = useState<string | null>(null);
+  const [checkingPhoto, setCheckingPhoto] = useState(false);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const conversationIdRef = useRef<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<CallFrame | null>(null);
@@ -46,7 +72,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
     const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error((j as { error?: string }).error ?? `HTTP ${res.status}`);
-    return j as View & { submitted?: boolean; conversationUrl?: string; meetingToken?: string };
+    return j as View & { submitted?: boolean; conversationUrl?: string; meetingToken?: string; conversationId?: string; reply?: string; view?: View };
   }, []);
 
   async function start(lang: Lang) {
@@ -87,11 +113,37 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
     }
   }
 
-  async function addPhoto(p: string) {
+  /** In a video call, have the avatar say Kory's reply aloud (Tavus "echo" interaction). */
+  function speak(text: string) {
+    const f = frameRef.current;
+    if (!f || !conversationIdRef.current) return;
     try {
-      await call("/api/avatar/photo", { syntheticPhoto: p });
-      setPhotoSent(p);
-      setShowPhotos(false);
+      f.sendAppMessage({ message_type: "conversation", event_type: "conversation.echo", conversation_id: conversationIdRef.current, properties: { text } }, "*");
+    } catch {
+      /* captions still show the reply */
+    }
+  }
+
+  async function sendPhoto(src: { image?: string; syntheticPhoto?: string }) {
+    setCheckingPhoto(true);
+    setError(null);
+    try {
+      const r = await call("/api/avatar/photo", { ...src, via: mode === "video" ? "video" : "text" });
+      if (r.view) setView(r.view);
+      if (r.reply && mode === "video") speak(r.reply);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "error");
+    } finally {
+      setCheckingPhoto(false);
+    }
+  }
+
+  async function onCamera(ev: React.ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file) return;
+    try {
+      await sendPhoto({ image: await resizeImage(file) });
     } catch (e) {
       setError(e instanceof Error ? e.message : "error");
     }
@@ -128,6 +180,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
     try {
       if (fromStart) await call("/api/avatar/lang", { lang: view.lang });
       const r = await call("/api/avatar/video/start", { lang: view.lang });
+      conversationIdRef.current = r.conversationId ?? null;
       setMode("video");
       const { default: Daily } = await import("@daily-co/daily-js");
       for (let i = 0; i < 50 && !videoRef.current; i++) await new Promise((ok) => setTimeout(ok, 20)); // wait for the video area to render
@@ -231,24 +284,32 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
                 <button className="btn" onClick={() => startVideo()} disabled={busy}>🎥 {t("av.startVideo")}</button>
               )}
               {mode === "video" && <button className="btn secondary" onClick={stopVideo}>{t("av.switchToText")}</button>}
-              {!done && <button className="btn ghost" onClick={() => setShowPhotos((x) => !x)} aria-expanded={showPhotos}>{photoSent ? t("av.photoChange") : t("av.photoAdd")}</button>}
             </div>
             {!videoAvailable && <p className="small muted">{t("av.videoUnavailable")}</p>}
-            {showPhotos && (
-              <fieldset>
-                <legend>{t("av.photoLegend")}</legend>
-                <p className="small muted">{t("av.photoHelp")}</p>
+            {view.phase === "photo" && (
+              <fieldset className="av-photo" aria-busy={checkingPhoto}>
+                <legend><strong>{t("av.photoTitle")}</strong></legend>
+                <p className="small">{t("av.photoTips")}</p>
+                <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={onCamera} tabIndex={-1} aria-hidden="true" />
                 <div className="row">
-                  {photos.map((p) => (
-                    <button key={p} type="button" className="choice" style={{ padding: 4 }} onClick={() => addPhoto(p)} aria-label={t(`photo.${p}`)}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/synthetic/${p}`} alt="" width={72} height={72} style={{ objectFit: "cover", borderRadius: 6 }} />
-                    </button>
-                  ))}
+                  <button className="btn" type="button" onClick={() => cameraRef.current?.click()} disabled={checkingPhoto}>📷 {t("av.photoTake")}</button>
+                  <span className="small muted">{t("av.photoAttempt", { n: Math.min((view.photoAttempts ?? 0) + 1, MAX_PHOTO_ATTEMPTS), max: MAX_PHOTO_ATTEMPTS })}</span>
                 </div>
+                {checkingPhoto && <p className="small" role="status">{t("av.photoChecking")}</p>}
+                <details>
+                  <summary className="small">{t("av.photoDemo")}</summary>
+                  <div className="row">
+                    {photos.map((p) => (
+                      <button key={p} type="button" className="choice" style={{ padding: 4 }} onClick={() => sendPhoto({ syntheticPhoto: p })} aria-label={t(`photo.${p}`)} disabled={checkingPhoto}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={`/synthetic/${p}`} alt="" width={64} height={64} style={{ objectFit: "cover", borderRadius: 6 }} />
+                      </button>
+                    ))}
+                  </div>
+                </details>
+                <p className="small muted">{t("av.photoPrivacy")}</p>
               </fieldset>
             )}
-            {photoSent && <p className="small">{t("av.photoSent", { name: t(`photo.${photoSent}`) })}</p>}
             <p className="small muted" aria-live="polite">{t("av.progress", { n: view.answered, total })}</p>
           </section>
 

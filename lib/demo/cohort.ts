@@ -102,4 +102,5 @@ export const SYNTHETIC_PHOTOS = [
   "wound-redness-drainage.jpg",
   "wound-gap.jpg",
   "wound-protruding-wire.jpg",
+  "wound-blurry.jpg", // V3: deliberately blurry and dark, to demo Kory's retake coaching
 ] as const;

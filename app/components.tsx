@@ -1,6 +1,7 @@
 // Small presentational helpers shared by server pages.
 import type { Stage } from "@/lib/pathway/outreach";
 import type { Flag } from "@/lib/pathway/suitability";
+import { concernLabel, itemById, type Lang } from "@/lib/pathway/questionnaire";
 import type { WriteRecord } from "@/lib/store";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
@@ -20,10 +21,14 @@ export function StageBadge({ stage, t }: { stage: Stage; t: T }) {
   return <span className={`badge ${STAGE_TONE[stage]}`}>{t(`stage.${stage}`)}</span>;
 }
 
-export function flagText(f: Flag, t: T): string {
+export function flagText(f: Flag, t: T, lang: Lang = "en"): string {
   switch (f.kind) {
-    case "red_flag_questionnaire":
-      return t("flag.redQ", { items: f.items.map((i) => t(`qshort.${i}`)).join(", ") });
+    case "concern_questionnaire":
+      return t("flag.redQ", { items: f.items.map((i) => concernLabel(i, lang)).join(", ") });
+    case "digital_barrier":
+      return t("flag.digitalBarrier", { items: f.items.map((i) => itemById(i).short[lang]).join(", ") });
+    case "prefers_in_person":
+      return t("flag.prefersInPerson");
     case "red_flag_photo":
       return t("flag.redPhoto", { items: f.findings.map((k) => t(`finding.${k}`)).join(", ") });
     case "glycemia":
@@ -51,7 +56,7 @@ export function glycemiaReason(r: Extract<Flag, { kind: "glycemia" }>["reasons"]
 }
 
 export function isRedFlag(f: Flag): boolean {
-  return f.kind === "red_flag_questionnaire" || f.kind === "red_flag_photo";
+  return f.kind === "concern_questionnaire" || f.kind === "red_flag_photo";
 }
 
 export function WriteBadge({ w, t }: { w: WriteRecord; t: T }) {

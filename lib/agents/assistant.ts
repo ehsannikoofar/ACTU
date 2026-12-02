@@ -12,7 +12,11 @@ import { z } from "zod";
 import { type Enrollment, procedureDate, visitAt } from "@/lib/demo/cohort";
 import type { FhirSource } from "@/lib/epic/fhir";
 import { connectMcp } from "@/lib/mcp/client";
+import { latestEvidence, type EvidenceResult } from "@/lib/evidence/arca";
+import { evidenceQueries } from "@/lib/evidence/queries";
+import { booksAvailable, cardsForTopics, citeLabel, searchBooks } from "@/lib/knowledge/corpus";
 import { assessGlycemia, type ConditionLite, type GlycemiaResult, type ObservationLite } from "@/lib/pathway/glycemia";
+import { ITEMS, concernItems, concernLabel, type Answers } from "@/lib/pathway/questionnaire";
 import { computeSuitability, type PhotoFindings, type SuitabilityResult } from "@/lib/pathway/suitability";
 import { type EnrollmentState, PHOTO_DIR } from "@/lib/store";
 import { BASE, claude } from "./claude";
@@ -43,10 +47,20 @@ export const ChartSchema = z.object({
   or_note_found: z.boolean(),
   or_note_source: z.string().describe("Where the OR note came from (the tool's 'source' field)"),
   procedure_summary: z.string(),
-  relevant_history: z.array(z.string()).describe("Conditions relevant to wound healing or cardiac follow-up, each a short phrase"),
+  relevant_history: z.array(z.string()).describe("Conditions relevant to wound healing or cardiac follow-up, each a short phrase (max 8 words)"),
   medications_of_note: z.array(z.string()).describe("e.g. anticoagulants, steroids, insulin — short phrases; empty if none"),
-  data_gaps: z.array(z.string()),
-  summary_for_apn: z.string().describe("3–5 neutral sentences summarising photo, questionnaire and chart for the APN. No final decision."),
+  data_gaps: z.array(z.string()).describe("Missing or unclear information, each a short phrase"),
+  headline: z.string().describe("ONE neutral sentence (max 25 words) the APN reads first: the most important thing about this patient right now. No decision."),
+  key_observations: z
+    .array(
+      z.object({
+        text: z.string().describe("One short factual observation, max 20 words, no hedging filler"),
+        source: z.enum(["questionnaire", "photo", "or_note", "history", "medications", "labs", "vitals"]),
+        important: z.boolean().describe("true only if it could change where the patient should be seen"),
+        citation: z.string().nullable().describe("If the observation relies on a reference note or textbook passage given to you, its citation exactly as given (e.g. 'Toronto Notes 2023, p. 496'); otherwise null"),
+      }),
+    )
+    .describe("3 to 6 observations, most important first. Each must be traceable to one source."),
 });
 export type ChartFindings = z.infer<typeof ChartSchema>;
 
@@ -60,11 +74,15 @@ export interface AssistantResult {
   chart: ChartFindings;
   glycemia: GlycemiaResult;
   suitability: SuitabilityResult;
+  /** V3 · A2: recent literature for the APN (Arca), generic queries only. */
+  evidence: EvidenceResult | null;
+  /** V3 · A1: which reference sources grounded the chart review. */
+  grounding: { cards: string[]; passages: string[]; booksAvailable: boolean };
   trace: TraceEntry[];
 }
 
 export type AssistantEvent =
-  | { type: "step"; step: "photo" | "chart" | "glycemia" | "index"; status: "start" | "done" | "skipped" }
+  | { type: "step"; step: "photo" | "chart" | "glycemia" | "index" | "evidence"; status: "start" | "done" | "skipped" }
   | { type: "tool"; tool: string; ok: boolean; source: string | null; ms: number }
   | { type: "result"; result: AssistantResult }
   | { type: "error"; message: string };
@@ -85,8 +103,24 @@ Use the tools to research the patient's Epic chart. Always call find_operative_n
 - "absorbable" if closure is documented as absorbable/subcuticular/glue with no sutures to remove;
 - "unknown" if the note is missing or unclear.
 Also review conditions, medications, glycemic labs and vitals for factors relevant to wound healing. Patient characteristics are context only — they are never a reason to exclude virtual care.
-Be concise and factual. Cite which tool/source each fact came from in your summary when helpful. Do not recommend a final visit type; the APN decides.
+You are given REFERENCE NOTES and TEXTBOOK PASSAGES from the ACTU's reference books (Harrison's, Braunwald's, Toronto Notes). Use them to interpret the findings; when an observation relies on one, put its citation exactly as given in "citation". Never cite anything you were not given. Respect each note's applicability caveat.
+Write for a busy APN who has 20 seconds: a one-sentence headline, then 3–6 short observations, each tagged with its source (questionnaire, photo, or_note, history, medications, labs, vitals). Short phrases, no paragraphs, no repetition of the raw answers. Do not recommend a final visit type; the APN decides.
 When you have enough information, reply with the requested JSON only.`;
+
+/** Reference material for the chart review: reviewed cards + top textbook passages for the patient's concerns. */
+function grounding(answers: Answers) {
+  const concerns = concernItems(answers);
+  const topics = [...new Set(ITEMS.filter((i) => concerns.includes(i.id)).flatMap((i) => i.topics)), "wound", "context_diabetes"];
+  const cards = cardsForTopics(topics);
+  const passages = concerns.slice(0, 3).flatMap((id) => searchBooks(`${concernLabel(id, "en")} after cardiac surgery sternotomy`, 1));
+  const text = [
+    "REFERENCE NOTES (reviewed knowledge cards from the ACTU's textbooks; cite exactly as given):",
+    ...cards.map((c) => `- [${c.sources.map((x) => citeLabel(x.book, x.page)).join("; ")}] ${c.title}: ${c.apn}${c.applicability ? ` (Applicability: ${c.applicability})` : ""}`),
+    ...(passages.length ? ["", "TEXTBOOK PASSAGES (search results; cite exactly as given):", ...passages.map((p) => `- [${citeLabel(p.book, p.page)}] ${p.text.replace(/\s+/g, " ").slice(0, 700)}`)] : []),
+  ].join("\n");
+  const allowed = new Set([...cards.flatMap((c) => c.sources.map((x) => citeLabel(x.book, x.page))), ...passages.map((p) => citeLabel(p.book, p.page))]);
+  return { text, allowed, cards: cards.map((c) => c.id), passages: passages.map((p) => citeLabel(p.book, p.page)) };
+}
 
 function loadPhoto(state: EnrollmentState): { data: string; media: "image/png" | "image/jpeg" } | null {
   if (!state.photo) return null;
@@ -142,8 +176,9 @@ export async function runAssistant(params: {
     emit({ type: "step", step: "photo", status: "skipped" });
   }
 
-  // 2. Chart research via MCP
+  // 2. Chart research via MCP, grounded in the reference books
   emit({ type: "step", step: "chart", status: "start" });
+  const ground = grounding(state.answers ?? {});
   const mcp = await connectMcp(
     {
       fhir,
@@ -169,8 +204,11 @@ export async function runAssistant(params: {
       {
         role: "user",
         content: `Prepare the pre-visit review for this patient.
-Questionnaire answers (collected by the outreach agent, source: ${state.answersSource ?? "none"}): ${JSON.stringify(state.answers ?? "not completed")}
-Wound photo findings (from the photo review step): ${JSON.stringify(photo ?? "no photo received")}`,
+Questionnaire answers (report Table 9; source: ${state.answersSource ?? "none"}): ${JSON.stringify(state.answers ?? "not completed")}
+Concerning answers: ${concernItems(state.answers ?? {}).map((id) => concernLabel(id, "en")).join("; ") || "none"}
+Wound photo findings (from the photo review step): ${JSON.stringify(photo ?? "no photo received")}
+
+${ground.text}`,
       },
     ];
     let parsed: ChartFindings | null = null;
@@ -206,6 +244,8 @@ Wound photo findings (from the photo review step): ${JSON.stringify(photo ?? "no
       if (!parsed) throw new Error("Chart review returned no structured output.");
     }
     if (!parsed) throw new Error("Chart review did not finish within the tool-call limit.");
+    // Never show a citation the model was not given (guards against invented references).
+    parsed.key_observations = parsed.key_observations.map((o) => ({ ...o, citation: o.citation && ground.allowed.has(o.citation) ? o.citation : null }));
     chart = parsed;
   } finally {
     await mcp.close();
@@ -233,6 +273,14 @@ Wound photo findings (from the photo review step): ${JSON.stringify(photo ?? "no
   });
   emit({ type: "step", step: "index", status: "done" });
 
+  // 5. Latest evidence (Arca) — generic topic queries only; never blocks the brief
+  emit({ type: "step", step: "evidence", status: "start" });
+  const evidence = await latestEvidence(
+    evidenceQueries({ concerns: concernItems(state.answers ?? {}), sutures: suitability.keyQuestions.sutures }),
+    { enrollmentId: enrollment.id },
+  ).catch(() => null);
+  emit({ type: "step", step: "evidence", status: evidence && evidence.status !== "disabled" ? "done" : "skipped" });
+
   const result: AssistantResult = {
     ranAt: now.toISOString(),
     model: BASE.model,
@@ -241,6 +289,8 @@ Wound photo findings (from the photo review step): ${JSON.stringify(photo ?? "no
     chart,
     glycemia,
     suitability,
+    evidence,
+    grounding: { cards: ground.cards, passages: ground.passages, booksAvailable: booksAvailable() },
     trace,
   };
   emit({ type: "result", result });

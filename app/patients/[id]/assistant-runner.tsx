@@ -4,14 +4,14 @@ import { useState } from "react";
 import type { AssistantEvent } from "@/lib/agents/assistant";
 import { useI18n } from "../../i18n-client";
 
-type StepKey = "photo" | "chart" | "glycemia" | "index";
+type StepKey = "photo" | "chart" | "glycemia" | "index" | "evidence";
 type StepState = "idle" | "run" | "done" | "skip";
 
 export function AssistantRunner({ enrollmentId, hasResult, ready, claudeReady }: { enrollmentId: string; hasResult: boolean; ready: boolean; claudeReady: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
   const [running, setRunning] = useState(false);
-  const [steps, setSteps] = useState<Record<StepKey, StepState>>({ photo: "idle", chart: "idle", glycemia: "idle", index: "idle" });
+  const [steps, setSteps] = useState<Record<StepKey, StepState>>({ photo: "idle", chart: "idle", glycemia: "idle", index: "idle", evidence: "idle" });
   const [tools, setTools] = useState<{ tool: string; ok: boolean; source: string | null; ms: number }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -20,7 +20,7 @@ export function AssistantRunner({ enrollmentId, hasResult, ready, claudeReady }:
     setRunning(true);
     setError(null);
     setTools([]);
-    setSteps({ photo: "idle", chart: "idle", glycemia: "idle", index: "idle" });
+    setSteps({ photo: "idle", chart: "idle", glycemia: "idle", index: "idle", evidence: "idle" });
     setStatus(t("as.running"));
     try {
       const res = await fetch(`/api/patients/${enrollmentId}/assistant`, { method: "POST" });
@@ -72,7 +72,7 @@ export function AssistantRunner({ enrollmentId, hasResult, ready, claudeReady }:
       {showProgress && (
         <div>
           <ol className="steps" aria-label={t("as.progress")}>
-            {(["photo", "chart", "glycemia", "index"] as StepKey[]).map((k) => (
+            {(["photo", "chart", "glycemia", "index", "evidence"] as StepKey[]).map((k) => (
               <li key={k}>
                 <span className={`dot ${steps[k] === "run" ? "run" : steps[k] === "done" ? "done" : steps[k] === "skip" ? "skip" : ""}`} aria-hidden="true" />
                 {t(`as.step.${k}`)}

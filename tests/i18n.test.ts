@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import en from "@/lib/i18n/en.json";
 import fr from "@/lib/i18n/fr.json";
 import { ITEMS } from "@/lib/pathway/questionnaire";
-import { PHOTO_FINDING_KEYS } from "@/lib/pathway/suitability";
+import { PHOTO_FINDING_KEYS, SETTINGS } from "@/lib/pathway/suitability";
 import { COHORT, SYNTHETIC_PHOTOS } from "@/lib/demo/cohort";
 
 function sourceFiles(dir: string): string[] {
@@ -32,14 +32,24 @@ describe("i18n dictionaries", () => {
 
   it("dynamic key families are complete", () => {
     const need = [
-      ...ITEMS.flatMap((i) => [`q.${i.id}`, `qshort.${i.id}`]),
       ...PHOTO_FINDING_KEYS.map((k) => `finding.${k}`),
       ...SYNTHETIC_PHOTOS.map((p) => `photo.${p}`),
       ...COHORT.map((e) => `proc.${e.procedure.code}`),
-      ...["virtual_visit", "phone_visit_or_local_support", "local_suture_removal_plus_apn_check", "in_person_actu", "phone_advice"].flatMap((r) => [`route.${r}`, `routeHelp.${r}`]),
+      ...SETTINGS.flatMap((r) => [`route.${r}`, `routeHelp.${r}`]),
+      ...["questionnaire", "photo", "or_note", "history", "medications", "labs", "vitals"].map((s) => `src.${s}`),
+      ...["photo", "chart", "glycemia", "index", "evidence"].map((s) => `as.step.${s}`),
       ...["scheduled", "awaiting_call", "invited", "reminded", "call_due", "in_call", "completed", "unreached"].map((s) => `stage.${s}`),
       ...["invite_sent", "reminder_sent", "call_started", "call_completed", "call_unreached", "questionnaire_submitted"].map((s) => `event.${s}`),
     ];
     expect(need.filter((k) => !(k in en))).toEqual([]);
+  });
+
+  it("every questionnaire item has EN and FR wording (V3: kept with the definition)", () => {
+    for (const i of ITEMS) {
+      expect(i.text.en.length, i.id).toBeGreaterThan(3);
+      expect(i.text.fr.length, i.id).toBeGreaterThan(3);
+      expect(i.short.fr.length, i.id).toBeGreaterThan(1);
+      for (const o of i.options ?? []) expect(o.text.fr.length, `${i.id}.${o.code}`).toBeGreaterThan(1);
+    }
   });
 });

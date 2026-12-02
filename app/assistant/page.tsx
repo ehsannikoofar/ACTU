@@ -30,7 +30,7 @@ export default async function AssistantPage() {
         dicts={{ en: pick(DICTS.en), fr: pick(DICTS.fr) }}
         photos={[...SYNTHETIC_PHOTOS]}
         videoAvailable={videoAvailable}
-        total={ITEMS.length}
+        total={ITEMS.filter((i) => i.required && !i.enableWhen && i.id !== "photo_sent").length}
       />
     </div>
   );

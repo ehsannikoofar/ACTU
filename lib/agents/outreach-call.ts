@@ -1,17 +1,17 @@
 // Agent 1 — Outreach agent: the V−24h call.
-// Collects the 10 screening answers and (with consent) a wound photo over video. It gives no
+// Collects the report's Table 9 screening answers and (with consent) a wound photo over video. It gives no
 // clinical advice. The opening line, including the 911 sentence, is fixed text (not generated).
 import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { ITEM_IDS, type Answers, type ItemId } from "@/lib/pathway/questionnaire";
+import { ITEM_IDS, itemGuide, type Answers, type ItemId } from "@/lib/pathway/questionnaire";
 import type { CallTurn } from "@/lib/store";
 import { BASE, claude } from "./claude";
 
 export const TurnSchema = z.object({
   say: z.string().describe("What the agent says next: at most 2 short sentences, plain language, in the call language"),
   updates: z
-    .array(z.object({ item: z.enum(ITEM_IDS as [ItemId, ...ItemId[]]), answer: z.enum(["yes", "no"]) }))
+    .array(z.object({ item: z.enum(ITEM_IDS as [ItemId, ...ItemId[]]), value: z.string().describe("yes|no, a number, option code(s) comma-separated, or text — per the item list") }))
     .describe("Answers the patient clearly gave in their LAST message only"),
   video_consent: z.enum(["yes", "no", "unknown"]),
   request_photo_capture: z.boolean().describe("true only when the patient is on video and has the incision in view, ready for a still photo"),
@@ -20,39 +20,27 @@ export const TurnSchema = z.object({
 });
 export type AgentTurn = z.infer<typeof TurnSchema>;
 
-const QUESTION_GUIDE: Record<ItemId, string> = {
-  wound_opening: "Is there any opening or gap in your incision?",
-  wound_drainage_redness: "Is there any drainage, or redness that is spreading around the incision?",
-  wound_protruding: "Can you see or feel a suture or wire poking out of the skin?",
-  sym_fever: "Have you had a fever or chills?",
-  sym_chest_pain_sob: "Do you have new or worse chest pain, or shortness of breath?",
-  sym_dizzy_hr_bp: "Have you felt dizzy, or noticed an abnormal heart rate or blood pressure?",
-  pt_device_camera: "Do you have a smartphone or tablet with a camera?",
-  pt_internet: "Do you have reliable internet access?",
-  pt_can_send_photo: "Are you able to send a photo of your incision, on your own or with help from family?",
-  pt_willing_video_phone: "Would you be willing to have your follow-up visit by video or phone?",
-};
-
 function system(lang: "en" | "fr"): string {
   return `You are the automated pre-visit outreach assistant for the Acute Cardiac Triage Unit (ACTU) at a cardiac hospital. You are on a live call with a patient whose follow-up visit is in about 24 hours, after a sternal wire-related procedure. Speak ${lang === "fr" ? "Canadian French" : "English"}.
 
-Your ONLY job: collect answers to 10 yes/no questions and, if the patient agrees to video, a still photo of the incision. Then thank them and end the call.
+Your ONLY job: collect the answers to the ACTU pre-visit questionnaire and, if the patient agrees to video, a still photo of the incision. Then thank them and end the call.
 
 Strict rules:
 - Never give medical advice, reassurance, interpretation, or opinions about their symptoms or wound. If asked a medical question, say the care team will review their answers and follow up.
 - If the patient describes an emergency happening right now (for example severe chest pain, trouble breathing, fainting), say: "If this is an emergency, please hang up and call 911." Then continue only if they want to.
 - Keep each turn to at most 2 short sentences. One question at a time. Use simple words.
-- Record an answer only when it is clearly yes or no. If unclear, ask again briefly.
+- Record an answer only when it is clear. For the pain score ask for a number from 0 to 10. If unclear, ask again briefly.
 - Do not ask about anything else. Do not collect names, addresses or other personal details.
 
 Flow:
 1. The opening line has already been said (it asked whether now is a good time). If the patient says it's not a good time or refuses, set patient_unavailable=true, say a polite goodbye, done=true.
 2. Ask whether they would prefer to switch to a video call so they can show their incision, or continue by voice. Record video_consent.
 3. If video: ask them to point the camera at the incision; when they say it is in view, set request_photo_capture=true and say you are taking the photo. (The app captures the image and then tells you "[photo captured]".)
-4. Ask the 10 questions in this order, skipping any already answered:
-${ITEM_IDS.map((id, i) => `   ${i + 1}. ${id}: ${QUESTION_GUIDE[id]}`).join("\n")}
-   If they agreed to video and a photo was captured, items pt_device_camera, pt_internet and pt_can_send_photo may be recorded as "yes" without asking.
-5. When all 10 are answered: thank them, say the care team will review their answers before the visit, and set done=true.`;
+4. Ask the questions in this order, skipping any already answered and any whose condition is not met:
+${itemGuide(lang)}
+   For the optional readings, ask once whether they have any home readings from the last 48 hours (temperature, blood pressure, heart rate, oxygen, weight); collect only the ones they have. Ask "anything else for your care team?" at the end.
+   If they agreed to video and a photo was captured, photo_sent, has_device, has_internet and can_video may be recorded as "yes" without asking.
+5. When all required questions are answered: thank them, say the care team will review their answers before the visit, and set done=true.`;
 }
 
 export function openingLine(lang: "en" | "fr", visitLocal: string): string {

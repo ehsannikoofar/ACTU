@@ -1,23 +1,24 @@
 // Text of the single clinical note filed to Epic when the APN records the decision (Option A).
-// It carries the patient's 10 screening answers, the assistant's findings and the APN decision.
+// It carries the patient's screening answers (report Table 9), the two key questions, the assistant's
+// findings and the APN decision.
 // Why a note and not a QuestionnaireResponse: Epic's QuestionnaireResponse.Create only accepts
 // answers to patient-entered questionnaires built in Epic and assigned to an appointment or
 // questionnaire series, and is not offered to patient-facing apps (Epic API spec, id 10023).
 // Pure function (no server imports) so it can be unit-tested.
-import { ITEMS, type Answers } from "@/lib/pathway/questionnaire";
-import type { Flag, PhotoFindingKey, RouteOption, SuitabilityResult } from "@/lib/pathway/suitability";
+import { ITEMS, SECTIONS, SECTION_TITLES, concernLabel, formatAnswer, isEnabled, itemById, type Answers } from "@/lib/pathway/questionnaire";
+import type { Flag, PhotoFindingKey, Setting, SuitabilityResult } from "@/lib/pathway/suitability";
 
 export interface DecisionNoteInput {
-  route: RouteOption;
+  route: Setting;
   apnNote: string;
   decidedAt: string;
   answers: Answers | null;
   answersSource: "mychart" | "call" | "avatar" | null;
   photoSource: "mychart" | "call" | "avatar" | null;
   assistant: {
-    suitability: Pick<SuitabilityResult, "score" | "components" | "flags" | "options">;
+    suitability: Pick<SuitabilityResult, "score" | "components" | "flags" | "options" | "keyQuestions">;
     photo: { usable: boolean; description: string; findings: Record<PhotoFindingKey, { present: boolean; confidence: number }> } | null;
-    chart: { closure_method: string; closure_evidence: string; summary_for_apn: string };
+    chart: { closure_method: string; closure_evidence: string; headline: string; key_observations: Array<{ text: string; source: string }> };
   } | null;
   /** English UI dictionary (labels for questions, routes, findings). */
   labels: Record<string, string>;
@@ -27,8 +28,12 @@ const SOURCE: Record<"mychart" | "call" | "avatar", string> = { mychart: "MyChar
 
 function flagLine(f: Flag, L: Record<string, string>): string {
   switch (f.kind) {
-    case "red_flag_questionnaire":
-      return `RED FLAG (patient-reported): ${f.items.map((i) => L[`qshort.${i}`] ?? i).join(", ")}`;
+    case "concern_questionnaire":
+      return `CONCERN (patient-reported): ${f.items.map((i) => concernLabel(i, "en")).join(", ")}`;
+    case "digital_barrier":
+      return `ACCESS: ${f.items.map((i) => itemById(i).short.en).join(", ")}`;
+    case "prefers_in_person":
+      return "PREFERENCE: patient prefers an in-person visit";
     case "red_flag_photo":
       return `RED FLAG (photo review): ${f.findings.map((k) => L[`finding.${k}`] ?? k).join(", ")}`;
     case "glycemia":
@@ -57,16 +62,20 @@ export function decisionNoteText(i: DecisionNoteInput): string {
   if (!i.answers) {
     lines.push("Not completed.");
   } else {
-    for (const sec of ["wound", "symptoms", "patient"] as const) {
-      lines.push(L[`section.${sec}`] ?? sec);
-      for (const item of ITEMS.filter((x) => x.section === sec)) {
+    for (const sec of SECTIONS) {
+      const items = ITEMS.filter((x) => x.section === sec && isEnabled(x, i.answers!));
+      const answered = items.filter((x) => i.answers![x.id] !== undefined && i.answers![x.id] !== "");
+      if (sec === "readings" || sec === "other") {
+        if (!answered.length) continue;
+      }
+      lines.push(SECTION_TITLES[sec].en);
+      for (const item of sec === "readings" || sec === "other" ? answered : items) {
         const a = i.answers[item.id];
-        const concern = a !== undefined && a === item.concernWhen;
-        lines.push(`  - ${L[`q.${item.id}`] ?? item.id} ${a ? a.toUpperCase() : "UNANSWERED"}${concern ? (sec === "patient" ? "  [barrier]" : "  [red flag]") : ""}`);
+        const tag = a !== undefined && a === item.concernWhen ? "  [concern]" : a !== undefined && a === item.barrierWhen ? "  [barrier]" : "";
+        lines.push(`  - ${item.text.en} ${a === undefined || a === "" ? "UNANSWERED" : formatAnswer(item, a, "en")}${tag}`);
       }
     }
   }
-
   lines.push("");
   lines.push(`WOUND PHOTO: ${i.photoSource ? `received via ${SOURCE[i.photoSource]}` : "not received"}`);
 
@@ -78,7 +87,11 @@ export function decisionNoteText(i: DecisionNoteInput): string {
     lines.push("CLINICAL DECISION ASSISTANT (AI — recommends only; the APN decides)");
     lines.push(`Virtual-care Suitability Index (illustrative, not validated): ${a.suitability.score}/100`);
     for (const c of a.suitability.components) lines.push(`  - ${L[`comp.${c.key}`] ?? c.key}: ${c.points}/${c.max}`);
+    const kq = a.suitability.keyQuestions;
+    lines.push(`Key question 1 — sutures to remove: ${kq.sutures.toUpperCase()}`);
+    lines.push(`Key question 2 — new or ongoing clinical concern: ${kq.concern.toUpperCase()}`);
     lines.push(`Assistant suggestion: ${L[`route.${a.suitability.options[0]}`] ?? a.suitability.options[0]}`);
+    if (a.chart.headline) lines.push(`In one line: ${a.chart.headline}`);
     lines.push("Flags:");
     if (a.suitability.flags.length === 0) lines.push("  - none");
     for (const f of a.suitability.flags) lines.push(`  - ${flagLine(f, L)}`);
@@ -89,7 +102,10 @@ export function decisionNoteText(i: DecisionNoteInput): string {
       }
     }
     lines.push(`Closure method (from OR note): ${L[`closure.${a.chart.closure_method}`] ?? a.chart.closure_method} — "${a.chart.closure_evidence}"`);
-    lines.push(`Chart summary: ${a.chart.summary_for_apn}`);
+    if (a.chart.key_observations.length) {
+      lines.push("Key observations:");
+      for (const o of a.chart.key_observations) lines.push(`  - ${o.text} [${o.source}]`);
+    }
   }
   lines.push("");
   lines.push("AI recommends; the APN decides.");

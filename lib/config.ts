@@ -43,6 +43,11 @@ export const config = {
     /** Rehearsal: Tavus creates the conversation but the avatar does not join and no minutes are used. */
     testMode: env("AVATAR_TAVUS_TEST_MODE") === "true",
   },
+  /** V3 · A2: Arca Life Sciences MCP (free, no key) for the APN's "Latest evidence" panel. */
+  arca: {
+    enabled: env("ARCA_ENABLED", "true") !== "false",
+    url: env("ARCA_MCP_URL", "https://app.arca.inc/api/public/mcp"),
+  },
   claude: {
     model: env("CLAUDE_MODEL", "claude-opus-5-5"),
     configured: looksConfigured(env("ANTHROPIC_API_KEY")),

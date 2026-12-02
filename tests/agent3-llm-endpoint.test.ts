@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bearerMatches, completionJson, extractSessionId, lastUserText, requestKey, sentences, sseChunk } from "@/lib/avatar/openai-compat";
 
-const sys = { role: "system", content: "You are Alex.\nACTU-SESSION:AbCdEf0123456789xyzABC\nThe backend manages the questionnaire state." };
+const sys = { role: "system", content: "You are Kory.\nACTU-SESSION:AbCdEf0123456789xyzABC\nThe backend manages the questionnaire state." };
 
 describe("OpenAI-compatible endpoint helpers (Tavus custom LLM)", () => {
   it("finds the opaque session marker from conversational_context", () => {

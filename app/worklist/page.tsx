@@ -86,7 +86,7 @@ export default async function Worklist() {
                     <span className="small muted">{r.enrollment.mychartUser ? t("wl.hasMyChart") : t("wl.noMyChart")}</span>
                   </td>
                   <td>
-                    {red.map((f, i) => <div key={i}><span className="badge danger">{t("wl.redFlag")}</span> <span className="small">{flagText(f, t)}</span></div>)}
+                    {red.map((f, i) => <div key={i}><span className="badge danger">{t("wl.redFlag")}</span> <span className="small">{flagText(f, t, lang)}</span></div>)}
                     {gly && <div><span className="badge warn">{t("wl.glycemia")}</span></div>}
                     {!a && r.status.stage === "completed" && <span className="badge info">{t("wl.readyForAssistant")}</span>}
                     {a && red.length === 0 && !gly && <span className="small muted">{t("wl.noFlags")}</span>}

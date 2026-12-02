@@ -9,12 +9,13 @@ import { patientName } from "@/lib/epic/fhir";
 import { formatDate, formatDateTime } from "@/lib/i18n";
 import { getT } from "@/lib/i18n/server";
 import { outreachStatus } from "@/lib/pathway/outreach";
-import { ITEMS } from "@/lib/pathway/questionnaire";
-import { PHOTO_FINDING_KEYS } from "@/lib/pathway/suitability";
+import { ITEMS, SECTIONS, SECTION_TITLES, formatAnswer, isEnabled } from "@/lib/pathway/questionnaire";
+import { SETTINGS } from "@/lib/pathway/suitability";
 import { getSession, validToken } from "@/lib/session";
 import { clinicianFhir, photoUrl, syncOutreach } from "@/lib/service";
 import { enrollmentState, getState } from "@/lib/store";
-import { StageBadge, WriteBadge, flagText, isRedFlag } from "../../components";
+import { StageBadge, WriteBadge } from "../../components";
+import { ApnBrief } from "./apn-brief";
 import { AssistantRunner } from "./assistant-runner";
 import { DecisionForm } from "./decision-form";
 
@@ -89,25 +90,29 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
             ) : (
               <>
                 <p className="small muted">{t("pr.answersSource", { source: t(`source.${st.answersSource ?? "mychart"}`) })}</p>
-                {(["wound", "symptoms", "patient"] as const).map((sec) => (
-                  <table key={sec} className="data" style={{ marginBottom: 12 }}>
-                    <caption style={{ textAlign: "left", fontWeight: 700 }}>{t(`section.${sec}`)}</caption>
-                    <tbody>
-                      {ITEMS.filter((i) => i.section === sec).map((i) => {
-                        const ans = st.answers![i.id];
-                        const concern = ans === i.concernWhen;
-                        return (
-                          <tr key={i.id}>
-                            <th scope="row" style={{ textTransform: "none", fontSize: "0.92rem", color: "inherit", letterSpacing: 0 }}>{t(`q.${i.id}`)}</th>
-                            <td style={{ width: 90 }}>
-                              <span className={`badge ${concern ? (sec === "patient" ? "warn" : "danger") : "neutral"}`}>{ans ? t(`common.${ans}`) : "—"}</span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                ))}
+                {SECTIONS.map((sec) => {
+                  const rows = ITEMS.filter((i) => i.section === sec && isEnabled(i, st.answers!) && (i.required || st.answers![i.id] !== undefined));
+                  if (!rows.length) return null;
+                  return (
+                    <table key={sec} className="data" style={{ marginBottom: 12 }}>
+                      <caption style={{ textAlign: "left", fontWeight: 700 }}>{SECTION_TITLES[sec][lang]}</caption>
+                      <tbody>
+                        {rows.map((i) => {
+                          const ans = st.answers![i.id];
+                          const tone = ans !== undefined && ans === i.concernWhen ? "danger" : ans !== undefined && ans === i.barrierWhen ? "warn" : "neutral";
+                          return (
+                            <tr key={i.id}>
+                              <th scope="row" style={{ textTransform: "none", fontSize: "0.92rem", color: "inherit", letterSpacing: 0 }}>{i.text[lang]}</th>
+                              <td style={{ width: 120 }}>
+                                <span className={`badge ${tone}`}>{formatAnswer(i, ans, lang)}</span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  );
+                })}
               </>
             )}
           </section>
@@ -132,92 +137,14 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
             <h2 id="assist-h">{t("as.title")}</h2>
             <p className="small muted">{t("as.what")}</p>
             <AssistantRunner enrollmentId={e.id} hasResult={a !== null} ready={st.answers !== null} claudeReady={config.claude.configured} />
-            {a && (
-              <div className="stack" style={{ marginTop: 16 }}>
-                <div>
-                  <h3>{t("as.index")}</h3>
-                  <div className="gauge" role="img" aria-label={t("as.indexAria", { score: a.suitability.score })}>
-                    <span className="score">{a.suitability.score}<span className="small muted">/100</span></span>
-                    <span className="bar" aria-hidden="true"><span className="fill" style={{ display: "block", width: `${a.suitability.score}%` }} /></span>
-                  </div>
-                  <p className="small muted">{t("as.illustrative")}</p>
-                  <div className="comp">
-                    {a.suitability.components.map((c) => (
-                      <div key={c.key} style={{ display: "contents" }}>
-                        <span>{t(`comp.${c.key}`)} <span className="small muted">— {c.detail}</span></span>
-                        <span className="pts">{c.points}/{c.max}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <h3>{t("as.flags")}</h3>
-                  {a.suitability.flags.length === 0 ? (
-                    <p className="notice ok">{t("as.noFlags")}</p>
-                  ) : (
-                    <ul className="stack" style={{ listStyle: "none", padding: 0 }}>
-                      {[...a.suitability.flags].sort((x, y) => Number(isRedFlag(y)) - Number(isRedFlag(x))).map((f, i) => (
-                        <li key={i} className={`notice ${isRedFlag(f) ? "danger" : f.kind === "glycemia" ? "warn" : ""}`}>
-                          <strong>{isRedFlag(f) ? t("as.redFlag") : f.kind === "glycemia" ? t("as.attention") : t("as.dataGap")}:</strong> {flagText(f, t)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                {a.photo && (
-                  <div>
-                    <h3>{t("as.photoReview")}</h3>
-                    <p className="small">{a.photo.description}</p>
-                    <table className="data">
-                      <tbody>
-                        {PHOTO_FINDING_KEYS.map((k) => {
-                          const f = a.photo!.findings[k];
-                          return (
-                            <tr key={k}>
-                              <th scope="row" style={{ textTransform: "none", fontSize: "0.9rem", color: "inherit", letterSpacing: 0 }}>{t(`finding.${k}`)}</th>
-                              <td><span className={`badge ${f.present ? "danger" : "ok"}`}>{f.present ? t("as.present") : t("as.absent")}</span></td>
-                              <td className="small muted">{Math.round(f.confidence * 100)}% · {f.evidence}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                <div>
-                  <h3>{t("as.chart")}</h3>
-                  <p>{a.chart.summary_for_apn}</p>
-                  <p className="small">
-                    <strong>{t("as.closure")}:</strong> {t(`closure.${a.chart.closure_method}`)} — <q>{a.chart.closure_evidence}</q>
-                    <br />
-                    <span className="muted">{t("as.source")}: {a.chart.or_note_source}</span>
-                  </p>
-                  {a.chart.relevant_history.length > 0 && <p className="small"><strong>{t("as.history")}:</strong> {a.chart.relevant_history.join(" · ")}</p>}
-                  {a.chart.medications_of_note.length > 0 && <p className="small"><strong>{t("as.meds")}:</strong> {a.chart.medications_of_note.join(" · ")}</p>}
-                  {a.chart.data_gaps.length > 0 && <p className="small"><strong>{t("as.gaps")}:</strong> {a.chart.data_gaps.join(" · ")}</p>}
-                </div>
-
-                <details>
-                  <summary>{t("as.trace", { n: a.trace.length })}</summary>
-                  <p className="small muted">{t("as.via", { transport: a.mcpTransport, model: a.model })}</p>
-                  <ul className="trace">
-                    {a.trace.map((x, i) => (
-                      <li key={i} className={x.ok ? "" : "err"}><span className="mono">{x.tool}</span> · {x.ms} ms<br /><span className="small muted">{x.source ?? "—"}</span></li>
-                    ))}
-                  </ul>
-                </details>
-              </div>
-            )}
+            {a && <div style={{ marginTop: 16 }}><ApnBrief a={a} answers={st.answers ?? {}} t={t} lang={lang} /></div>}
           </section>
 
           <section className="card" aria-labelledby="decision-h">
             <h2 id="decision-h">{t("dec.title")}</h2>
             <DecisionForm
               enrollmentId={e.id}
-              options={a?.suitability.options ?? ["virtual_visit", "phone_visit_or_local_support", "local_suture_removal_plus_apn_check", "in_person_actu", "phone_advice"]}
+              options={a ? [...a.suitability.options, ...SETTINGS.filter((x) => !a.suitability.options.includes(x))] : SETTINGS}
               suggested={a?.suitability.options[0] ?? null}
               existing={st.decision}
               distanceKm={e.distanceKm}

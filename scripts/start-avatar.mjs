@@ -140,6 +140,6 @@ for (let i = 0; i < 20 && !reachable; i++) {
 }
 console.log(
   reachable
-    ? `\n✓ Live avatar ready. Open http://localhost:${PORT} → Demo controls → Reset → Jump to V−72 h → Patient phones → assistant link → "Talk with Alex".\n  (Keep this window open. Ctrl+C stops the app and the tunnel.)\n`
+    ? `\n✓ Live avatar ready. Open http://localhost:${PORT} → Demo controls → Reset → Jump to V−72 h → Patient phones → assistant link → "Talk with Kory".\n  (Keep this window open. Ctrl+C stops the app and the tunnel.)\n`
     : `\n⚠ The app is running, but ${publicUrl} did not reach it yet. Wait a minute and retry; if it persists, use your own tunnel (PUBLIC_BASE_URL).\n`,
 );

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { OutreachEvent } from "@/lib/pathway/outreach";
 import type { Answers } from "@/lib/pathway/questionnaire";
-import type { RouteOption } from "@/lib/pathway/suitability";
+import type { Setting } from "@/lib/pathway/suitability";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const FILE = path.join(DATA_DIR, "state.json");
@@ -31,7 +31,7 @@ export interface EnrollmentState {
   photo: { file: string; source: "mychart" | "call" | "avatar"; at: string } | null;
   call: { id: string; turns: CallTurn[]; video: boolean | null; lang: "en" | "fr"; draft: Answers; photoCaptured: boolean; ended: boolean } | null;
   assistant: unknown | null; // AssistantResult (lib/agents/assistant.ts)
-  decision: { route: RouteOption; note: string; by: string; at: string } | null;
+  decision: { route: Setting; note: string; by: string; at: string } | null;
   orNote: { target: WriteTarget; epicId?: string } | null;
   writes: WriteRecord[];
 }
@@ -49,7 +49,7 @@ export interface AvatarLink {
 
 export interface AvatarTurn { role: "assistant" | "patient" | "system"; text: string; at: string; via: "text" | "video" }
 
-export type AvatarPhase = "collecting" | "confirming" | "submitted" | "ended";
+export type AvatarPhase = "collecting" | "photo" | "confirming" | "submitted" | "ended";
 
 /** Agent 3: one avatar conversation (shared by text and video modes). */
 export interface AvatarSession {
@@ -61,6 +61,11 @@ export interface AvatarSession {
   draft: Answers;
   turns: AvatarTurn[];
   redFlagAcknowledged: boolean;
+  /** V3: guided wound photo at the end of the interview. */
+  photoAttempts?: number;
+  /** V3: index into the rotating acknowledgement phrases (keeps Kory from repeating itself). */
+  ackIndex?: number;
+  turnsSinceComplete?: number;
   greeted: boolean;
   createdAt: string;
   expiresAt: string;

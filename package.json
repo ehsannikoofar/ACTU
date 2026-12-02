@@ -16,7 +16,11 @@
     "check:epic": "node --env-file=.env scripts/check-epic.mjs",
     "tavus:setup": "node --env-file=.env scripts/tavus-setup.mjs",
     "avatar": "node --env-file=.env scripts/start-avatar.mjs",
-    "refs:extract": "node scripts/extract-references.mjs"
+    "refs:extract": "node scripts/extract-references.mjs",
+    "refs:check": "node --experimental-strip-types --no-warnings scripts/refs-check.mjs",
+    "refs:search": "node --experimental-strip-types --no-warnings scripts/refs-search.mjs",
+    "refs:page": "node --experimental-strip-types --no-warnings scripts/refs-page.mjs",
+    "check:arca": "node --experimental-strip-types --no-warnings scripts/check-arca.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",

@@ -7,7 +7,7 @@ import { now } from "@/lib/clock";
 import { visitAt } from "@/lib/demo/cohort";
 import { enrollmentOr404, requireClinician, sameOrigin } from "@/lib/guards";
 import { formatDateTime, isLang } from "@/lib/i18n";
-import { isComplete } from "@/lib/pathway/questionnaire";
+import { answerFromAgent, isComplete, itemById } from "@/lib/pathway/questionnaire";
 import { recordScreening, savePhotoFromDataUrl } from "@/lib/service";
 import { enrollmentState, getState, update } from "@/lib/store";
 
@@ -73,7 +73,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/call/[id]">) {
   try {
     const turn = await nextTurn(call.lang, call.turns, call.draft, call.photoCaptured);
     update(() => {
-      for (const u of turn.updates) call.draft[u.item] = u.answer;
+      for (const u of turn.updates) {
+        const v = answerFromAgent(itemById(u.item), u.value);
+        if (v !== null) call.draft[u.item] = v;
+      }
       if (turn.video_consent !== "unknown") call.video = turn.video_consent === "yes";
       call.turns.push({ role: "agent", text: turn.say, at: at() });
     });
