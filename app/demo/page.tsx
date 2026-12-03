@@ -10,7 +10,8 @@ import { getSession, validToken } from "@/lib/session";
 import { enrollmentState, getState } from "@/lib/store";
 import { WriteBadge } from "../components";
 import { DemoControls } from "./controls";
-import { usageThisMonth } from "@/lib/tavus/client";
+import { accountUsage, usageThisMonth } from "@/lib/tavus/client";
+import { videoCallSeconds } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,9 @@ export default async function Demo() {
   const session = await getSession();
   const signedIn = config.dataSource === "offline" || validToken(session?.clinician);
   const audits = readAudit(25, undefined, s.demo.startedAt);
+  // Tavus minutes: read from the Tavus account (all machines); fall back to this laptop's own log.
+  const local = usageThisMonth();
+  const account = await Promise.race([accountUsage().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
 
   return (
     <div className="stack">
@@ -63,14 +67,22 @@ export default async function Demo() {
       <section className="card" aria-labelledby="tavus-h">
         <h2 id="tavus-h">{t("demo.tavus")}</h2>
         {(() => {
-          const u = usageThisMonth();
+          const minutes = account?.minutes ?? local.minutes;
+          const left = Math.max(0, Math.round((25 - minutes) * 10) / 10);
           return (
-            <p>
-              {t("demo.tavusUsage", { minutes: u.minutes, sessions: u.sessions })}{" "}
-              <span className={`badge ${u.minutes >= 20 ? "danger" : u.minutes >= 12 ? "warn" : "ok"}`}>{t("demo.tavusLeft", { left: Math.max(0, Math.round((25 - u.minutes) * 10) / 10) })}</span>
-            </p>
+            <>
+              <p>
+                {account
+                  ? t("demo.tavusAccount", { minutes: account.minutes, calls: account.calls, since: account.since })
+                  : t("demo.tavusUsage", { minutes: local.minutes, sessions: local.sessions })}{" "}
+                <span className={`badge ${left <= 5 ? "danger" : left <= 10 ? "warn" : "ok"}`}>{t("demo.tavusLeft", { left })}</span>
+              </p>
+              <p className="small">{t("demo.tavusCap", { min: Math.round(videoCallSeconds() / 60) })}</p>
+              {!account && <p className="small muted">{t("demo.tavusLocalOnly")}</p>}
+            </>
           );
         })()}
+        <p className="small"><a href="https://platform.tavus.io" target="_blank" rel="noreferrer">{t("demo.tavusDashboard")}</a></p>
         <p className="small muted">{t("demo.tavusHelp")}</p>
       </section>
       <section className="card" aria-labelledby="script-h">

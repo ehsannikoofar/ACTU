@@ -2,7 +2,7 @@
 import "server-only";
 import fs from "node:fs";
 import path from "node:path";
-import { config } from "@/lib/config";
+import { config, videoCallSeconds } from "@/lib/config";
 
 const API = "https://tavusapi.com/v2";
 const USAGE_FILE = path.join(process.cwd(), "data", "tavus-usage.jsonl");
@@ -51,7 +51,7 @@ export function createConversation(params: { sessionId: string; lang: "en" | "fr
       require_auth: true,
       ...(config.tavus.testMode ? { test_mode: true } : {}),
       properties: {
-        max_call_duration: config.tavus.maxCallSeconds,
+        max_call_duration: videoCallSeconds(),
         participant_left_timeout: 20,
         participant_absent_timeout: 90,
         enable_closed_captions: true,
@@ -87,4 +87,33 @@ export function usageThisMonth(): { sessions: number; minutes: number } {
   } catch {
     return { sessions: 0, minutes: 0 };
   }
+}
+
+interface TavusConversationRow { conversation_id: string; status: string; created_at: string; updated_at: string }
+
+/**
+ * Minutes used, read from the Tavus account itself (all machines, not just this laptop).
+ * Approximate: call length = created → last update; billed in 6-second steps with a 30-second minimum.
+ * Counts the current calendar month; the Tavus billing month may start on another day.
+ */
+export async function accountUsage(): Promise<{ minutes: number; calls: number; since: string } | null> {
+  if (!config.tavus.apiKey) return null;
+  const since = new Date();
+  since.setUTCDate(1);
+  since.setUTCHours(0, 0, 0, 0);
+  let billed = 0;
+  let calls = 0;
+  for (let page = 1; page <= 10; page++) {
+    const r = await tavus<{ data?: TavusConversationRow[]; total_count?: number }>(`/conversations?limit=100&page=${page}`, { method: "GET" });
+    const rows = r.data ?? [];
+    for (const c of rows) {
+      if (Date.parse(c.created_at) < since.getTime() || c.status !== "ended") continue;
+      const secs = Math.max(0, (Date.parse(c.updated_at) - Date.parse(c.created_at)) / 1000);
+      if (secs < 2) continue; // ended at once (test mode or failed start): not billed
+      billed += Math.max(30, Math.ceil(secs / 6) * 6);
+      calls++;
+    }
+    if (rows.length < 100) break;
+  }
+  return { minutes: Math.round((billed / 60) * 10) / 10, calls, since: since.toISOString().slice(0, 10) };
 }

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { audit } from "@/lib/audit";
-import { config } from "@/lib/config";
+import { config, videoCallSeconds } from "@/lib/config";
 import { requireAvatarSession } from "@/lib/avatar/guard";
 import { greeting, resumeGreeting } from "@/lib/avatar/messages";
 import { updateSession } from "@/lib/avatar/store";
+import { firstNameFor } from "@/lib/avatar/service";
 import { isLang } from "@/lib/i18n";
 import { TavusError, createConversation, endConversation, logUsage } from "@/lib/tavus/client";
 
@@ -20,7 +21,8 @@ export async function POST(req: Request) {
   if (g.session.video && !g.session.video.endedAt) {
     await endConversation(g.session.video.conversationId).catch(() => undefined);
   }
-  const text = g.session.turns.length ? resumeGreeting(lang) : greeting(lang);
+  const name = firstNameFor(g.session.enrollmentId);
+  const text = g.session.turns.length ? resumeGreeting(lang, name) : greeting(lang, name);
   try {
     const conv = await createConversation({ sessionId: g.session.id, lang, greeting: text });
     const startedAt = new Date().toISOString(); // real wall-clock time (minutes are billed in real time)
@@ -32,7 +34,7 @@ export async function POST(req: Request) {
       x.turns.push({ role: "assistant", text, at: startedAt, via: "video" });
     });
     audit({ actor: { kind: "agent", name: "virtual-assistant" }, action: "avatar.video_started", enrollmentId: g.session.enrollmentId });
-    return NextResponse.json({ conversationUrl: conv.conversation_url, meetingToken: conv.meeting_token, conversationId: conv.conversation_id });
+    return NextResponse.json({ conversationUrl: conv.conversation_url, meetingToken: conv.meeting_token, conversationId: conv.conversation_id, maxSeconds: videoCallSeconds() });
   } catch (e) {
     const status = e instanceof TavusError ? e.status : 0;
     audit({ actor: { kind: "agent", name: "virtual-assistant" }, action: "avatar.video_failed", enrollmentId: g.session.enrollmentId, detail: { status } });

@@ -366,3 +366,4 @@ details.side-fold > summary h2 { margin: 0; }
 /* V3 Kory: in text mode the conversation comes first and the empty video area is gone */
 .av-grid.is-text > section:last-child { order: -1; }
 .av-grid.is-text > section:first-child:not(:has(.av-photo)):not(:has(button)) { display: none; }
+.av-timer { position: absolute; right: 10px; top: 10px; font-variant-numeric: tabular-nums; }

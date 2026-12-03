@@ -54,6 +54,10 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
   const [checkingPhoto, setCheckingPhoto] = useState(false);
   const cameraRef = useRef<HTMLInputElement>(null);
   const conversationIdRef = useRef<string | null>(null);
+  // Tavus plans cap each call (Free: 5 min). Show the time left and explain when the limit ends the call.
+  const videoEndsRef = useRef<number | null>(null);
+  const callSecondsRef = useRef<number>(300);
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<CallFrame | null>(null);
@@ -72,7 +76,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
     const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error((j as { error?: string }).error ?? `HTTP ${res.status}`);
-    return j as View & { submitted?: boolean; conversationUrl?: string; meetingToken?: string; conversationId?: string; reply?: string; view?: View };
+    return j as View & { submitted?: boolean; conversationUrl?: string; meetingToken?: string; conversationId?: string; maxSeconds?: number; reply?: string; view?: View };
   }, []);
 
   async function start(lang: Lang) {
@@ -181,6 +185,8 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
       if (fromStart) await call("/api/avatar/lang", { lang: view.lang });
       const r = await call("/api/avatar/video/start", { lang: view.lang });
       conversationIdRef.current = r.conversationId ?? null;
+      callSecondsRef.current = r.maxSeconds ?? 300;
+      videoEndsRef.current = null;
       setMode("video");
       const { default: Daily } = await import("@daily-co/daily-js");
       videoRef.current = null; // the video area mounts only in video mode; wait for it
@@ -192,10 +198,15 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
       frameRef.current = frame;
       // Watchdog: if the avatar call has not connected within 20 s, continue by text instead of waiting.
       const watchdog = setTimeout(() => void fallback("av.videoFailed"), 20_000);
-      frame.on("joined-meeting", () => clearTimeout(watchdog));
+      frame.on("joined-meeting", () => {
+        clearTimeout(watchdog);
+        videoEndsRef.current = Date.now() + callSecondsRef.current * 1000;
+      });
       frame.on("left-meeting", () => {
         clearTimeout(watchdog);
-        void fallback("av.videoEnded");
+        const hitLimit = videoEndsRef.current !== null && Date.now() >= videoEndsRef.current - 15_000;
+        videoEndsRef.current = null;
+        void fallback(hitLimit ? "av.videoTimeLimit" : "av.videoEnded");
       });
       frame.on("error", () => void fallback("av.videoFailed"));
       frame.on("camera-error", () => void fallback("av.videoFailed"));
@@ -228,6 +239,18 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
   }, [mode, call, fallback]);
 
   useEffect(() => () => void frameRef.current?.destroy(), []);
+
+  useEffect(() => {
+    if (mode !== "video") {
+      setSecondsLeft(null);
+      return;
+    }
+    const id = setInterval(() => {
+      const end = videoEndsRef.current;
+      setSecondsLeft(end === null ? null : Math.max(0, Math.round((end - Date.now()) / 1000)));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [mode]);
 
   const done = view.phase === "submitted";
   return (
@@ -274,8 +297,14 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
             {mode === "video" && (
               <div className="av-video" ref={videoRef}>
                 <span className="av-overlay badge info" aria-hidden="true">🤖 {t("av.aiBadge")}</span>
+                {secondsLeft !== null && (
+                  <span className={`av-timer badge ${secondsLeft <= 30 ? "warn" : "neutral"}`}>
+                    {t("av.timeLeft", { t: `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}` })}
+                  </span>
+                )}
               </div>
             )}
+            {mode === "video" && secondsLeft !== null && secondsLeft <= 30 && <p className="notice warn small" role="status">{t("av.timeSoon")}</p>}
             <div className="row">
               {mode === "text" && videoAvailable && !done && (
                 <button className="btn" onClick={() => startVideo()} disabled={busy}>🎥 {t("av.startVideo")}</button>

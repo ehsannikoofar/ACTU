@@ -40,6 +40,8 @@ export const config = {
     faceId: env("TAVUS_FACE_ID", "rc6fedbe63ea"),
     llmSharedSecret: real("TAVUS_LLM_SHARED_SECRET"),
     maxCallSeconds: Number(env("AVATAR_MAX_CALL_SECONDS", "480")),
+    /** Longest call the Tavus plan allows (Free plan: 5 min, per tavus.io/pricing, checked 2026-12-03). */
+    planMaxSeconds: Number(env("TAVUS_PLAN_MAX_SECONDS", "300")),
     /** Rehearsal: Tavus creates the conversation but the avatar does not join and no minutes are used. */
     testMode: env("AVATAR_TAVUS_TEST_MODE") === "true",
   },
@@ -61,4 +63,9 @@ export function epicClientId(role: "clinician" | "patient"): string | null {
 
 export function redirectUri(role: "clinician" | "patient"): string {
   return `${config.appBaseUrl}/api/auth/callback/${role}`;
+}
+
+/** The call length actually requested from Tavus: never above the plan's limit (Tavus would cut the call there anyway). */
+export function videoCallSeconds(): number {
+  return Math.max(60, Math.min(config.tavus.maxCallSeconds, config.tavus.planMaxSeconds));
 }
