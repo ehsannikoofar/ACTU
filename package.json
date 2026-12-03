@@ -4,7 +4,7 @@
   "private": true,
   "description": "Proof of concept: AI-assisted pre-visit screening for ACTU virtual follow-up (Epic sandbox, synthetic data only).",
   "engines": {
-    "node": ">=20.9"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "next dev -p 3000",
@@ -17,10 +17,10 @@
     "tavus:setup": "node --env-file=.env scripts/tavus-setup.mjs",
     "avatar": "node --env-file=.env scripts/start-avatar.mjs",
     "refs:extract": "node scripts/extract-references.mjs",
-    "refs:check": "node --experimental-strip-types --no-warnings scripts/refs-check.mjs",
-    "refs:search": "node --experimental-strip-types --no-warnings scripts/refs-search.mjs",
-    "refs:page": "node --experimental-strip-types --no-warnings scripts/refs-page.mjs",
-    "check:arca": "node --experimental-strip-types --no-warnings scripts/check-arca.mjs"
+    "refs:check": "node --no-warnings scripts/refs-check.mjs",
+    "refs:search": "node --no-warnings scripts/refs-search.mjs",
+    "refs:page": "node --no-warnings scripts/refs-page.mjs",
+    "check:arca": "node --no-warnings scripts/check-arca.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
