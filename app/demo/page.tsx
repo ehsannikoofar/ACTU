@@ -68,14 +68,14 @@ export default async function Demo() {
         <h2 id="tavus-h">{t("demo.tavus")}</h2>
         {(() => {
           const minutes = account?.minutes ?? local.minutes;
-          const left = Math.max(0, Math.round((25 - minutes) * 10) / 10);
+          const left = Math.max(0, Math.round((config.tavus.planMinutes - minutes) * 10) / 10);
           return (
             <>
               <p>
                 {account
                   ? t("demo.tavusAccount", { minutes: account.minutes, calls: account.calls, since: account.since })
                   : t("demo.tavusUsage", { minutes: local.minutes, sessions: local.sessions })}{" "}
-                <span className={`badge ${left <= 5 ? "danger" : left <= 10 ? "warn" : "ok"}`}>{t("demo.tavusLeft", { left })}</span>
+                <span className={`badge ${left <= 5 ? "danger" : left <= 10 ? "warn" : "ok"}`}>{t("demo.tavusLeft", { left, plan: config.tavus.planMinutes })}</span>
               </p>
               <p className="small">{t("demo.tavusCap", { min: Math.round(videoCallSeconds() / 60) })}</p>
               {!account && <p className="small muted">{t("demo.tavusLocalOnly")}</p>}

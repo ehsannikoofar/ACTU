@@ -42,6 +42,8 @@ export const config = {
     maxCallSeconds: Number(env("AVATAR_MAX_CALL_SECONDS", "480")),
     /** Longest call the Tavus plan allows (Free plan: 5 min, per tavus.io/pricing, checked 2026-12-03). */
     planMaxSeconds: Number(env("TAVUS_PLAN_MAX_SECONDS", "300")),
+    /** Video minutes included per month (Free plan: 20, per the owner's Tavus billing page, 2026-12-03). */
+    planMinutes: Number(env("TAVUS_PLAN_MINUTES", "20")),
     /** Rehearsal: Tavus creates the conversation but the avatar does not join and no minutes are used. */
     testMode: env("AVATAR_TAVUS_TEST_MODE") === "true",
   },
