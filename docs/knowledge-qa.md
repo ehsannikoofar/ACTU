@@ -1,6 +1,6 @@
 # Reference extraction quality
 
-Generated 2026-12-02 by `npm run refs:check` from the text extracted on the owner's Mac. Page numbers are PDF page numbers.
+Generated 2026-12-03 by `npm run refs:check` from the text extracted on the owner's Mac. Page numbers are PDF page numbers.
 
 | Book | Pages | Read by OCR | No text | Much shorter than neighbours | Noisy (>35% junk tokens) |
 |---|---|---|---|---|---|

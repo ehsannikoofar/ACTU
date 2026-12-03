@@ -1,6 +1,6 @@
 # Knowledge coverage of the pre-visit questionnaire
 
-Generated 2026-12-02 by `npm run refs:check`. For each Table 9 item: the knowledge cards (lib/knowledge/cards.ts) that explain it, or the gap the three books leave.
+Generated 2026-12-03 by `npm run refs:check`. For each Table 9 item: the knowledge cards (lib/knowledge/cards.ts) that explain it, or the gap the three books leave.
 
 | Section | Questionnaire item | Knowledge cards | Gap (books silent) |
 |---|---|---|---|
