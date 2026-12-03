@@ -41,23 +41,63 @@ if (!publicUrl) {
   } catch {
     fail("The optional 'cloudflared' package is not installed. Run `npm install`, or start your own tunnel and set PUBLIC_BASE_URL in .env.");
   }
-  if (!fs.existsSync(mod.bin)) await mod.install(mod.bin);
-  tunnel = mod.Tunnel.quick(`http://localhost:${PORT}`);
+  if (!fs.existsSync(mod.bin)) {
+    console.log("  (first run: downloading the Cloudflare tunnel program…)");
+    await mod.install(mod.bin).catch((e) =>
+      fail(`Could not download the Cloudflare tunnel program (${e.message}). Check the internet connection (a phone hotspot is a good test).`),
+    );
+  }
+  // Try the default connection first, then HTTP/2 over port 443, which restrictive networks
+  // (hospital, university, hotel Wi-Fi) block less often than the default QUIC/UDP.
+  const log = [];
+  const attempt = (options, seconds) =>
+    new Promise((resolve, reject) => {
+      const t = mod.Tunnel.quick(`http://localhost:${PORT}`, options);
+      const keep = (d) => log.push(...String(d).split("\n").filter((l) => l.trim()));
+      t.on("stdout", keep);
+      t.on("stderr", keep);
+      const timer = setTimeout(() => {
+        t.stop();
+        reject(new Error(`no tunnel address within ${seconds} s`));
+      }, seconds * 1000);
+      // The first "url" event can be Cloudflare's API address; only accept a real quick-tunnel host.
+      t.on("url", (u) => {
+        if (/^https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com$/.test(u)) {
+          clearTimeout(timer);
+          resolve({ t, u });
+        }
+      });
+      t.on("error", (e) => {
+        clearTimeout(timer);
+        reject(e);
+      });
+    });
+  let opened = null;
+  for (const [label, options] of [["default", {}], ["HTTP/2 (port 443)", { "--protocol": "http2" }]]) {
+    try {
+      opened = await attempt(options, 45);
+      if (label !== "default") console.log(`  (connected using ${label})`);
+      break;
+    } catch (e) {
+      console.log(`  Tunnel attempt (${label}) failed: ${e.message}`);
+    }
+  }
+  if (!opened) {
+    console.error("\n  Last messages from the Cloudflare tunnel program:");
+    for (const l of log.slice(-12)) console.error(`    ${l.slice(0, 200)}`);
+    fail(
+      "Could not open the tunnel. Cloudflare's own messages above show why (send a screenshot of them).\n" +
+        "  Common causes: a VPN or firewall app, a network that blocks Cloudflare (try a phone hotspot),\n" +
+        "  or a tunnel program built for the wrong chip (\"bad CPU type\" above). You can also set PUBLIC_BASE_URL.\n" +
+        "  Text chat with Kory still works without a tunnel: run  npm run dev",
+    );
+  }
+  tunnel = opened.t;
+  publicUrl = opened.u;
   var connected = new Promise((resolve) => {
     tunnel.once("connected", resolve);
     setTimeout(resolve, 60_000); // do not hang forever; the DNS check below still applies
   });
-  publicUrl = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("no tunnel address within 60 s")), 60_000);
-    // The first "url" event can be Cloudflare's API address; only accept a real quick-tunnel host.
-    tunnel.on("url", (u) => {
-      if (/^https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com$/.test(u)) {
-        clearTimeout(timer);
-        resolve(u);
-      }
-    });
-    tunnel.on("error", (e) => reject(e));
-  }).catch((e) => fail(`Could not open the tunnel (${e.message}). Check your internet connection, or set PUBLIC_BASE_URL to your own tunnel.`));
   console.log(`• Public address: ${publicUrl}`);
   // Cloudflare prints the address before it is live. Tavus rejects an address that does not resolve yet,
   // so wait until the tunnel is connected and the name resolves on public DNS (what Tavus sees).
