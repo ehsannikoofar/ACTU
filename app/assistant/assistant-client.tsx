@@ -23,6 +23,14 @@ interface CallFrame {
 
 const MAX_PHOTO_ATTEMPTS = 3;
 
+/** Short, non-identifying reason code from a video-service error event (e.g. "cam-in-use"). */
+function dailyReason(e: unknown, prefix: string): string {
+  const x = (e ?? {}) as { error?: { type?: unknown; msg?: unknown }; errorMsg?: unknown };
+  const raw = [x.error?.type, x.errorMsg, x.error?.msg].find((v) => typeof v === "string") ?? "";
+  const code = String(raw).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  return code ? `${prefix}:${code}` : prefix;
+}
+
 /** Resize a camera photo in the browser (max 1600 px, JPEG) so uploads stay small and fast. */
 async function resizeImage(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
@@ -155,14 +163,16 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
 
   // ---------- Video (Tavus CVI via daily-js) with automatic fallback to text ----------
   const fallback = useCallback(
-    async (reasonKey: string) => {
+    async (reasonKey: string, code?: string) => {
       if (fallingBack.current) return;
       fallingBack.current = true;
+      // Technical reason only (no patient data), so a failed demo call can be diagnosed.
+      if (code) console.warn("[video] switched to text:", code);
       // Switch the patient to text immediately; tidy up the call in the background (never block on it).
       const f = frameRef.current;
       frameRef.current = null;
       setMode("text");
-      setNotice(t(reasonKey));
+      setNotice(code && reasonKey === "av.videoFailed" ? `${t(reasonKey)} (${code})` : t(reasonKey));
       void f?.destroy().catch(() => undefined);
       void fetch("/api/avatar/video/end", { method: "POST" }).catch(() => undefined);
       try {
@@ -199,24 +209,43 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
         iframeStyle: { width: "100%", height: "100%", border: "0", borderRadius: "14px" },
       }) as unknown as CallFrame;
       frameRef.current = frame;
-      // Watchdog: if the avatar call has not connected within 20 s, continue by text instead of waiting.
-      const watchdog = setTimeout(() => void fallback("av.videoFailed"), 20_000);
-      frame.on("joined-meeting", () => {
+      // Watchdog. The video service first shows a "Join" screen (camera/microphone check and the
+      // browser's permission prompt); the patient may take as long as they need there, so we never
+      // time out on it. We only give up if the video page itself does not load within 30 s.
+      // Connection failures after that arrive as the video service's own "error" event.
+      const live = () => frameRef.current === frame; // false once we switched to text
+      const watchdog = setTimeout(() => live() && void fallback("av.videoFailed", "load-timeout"), 30_000);
+      const joinHint = setTimeout(() => live() && setNotice(t("av.pressJoin")), 15_000);
+      const clearTimers = () => {
         clearTimeout(watchdog);
+        clearTimeout(joinHint);
+      };
+      frame.on("loaded", () => clearTimeout(watchdog));
+      frame.on("joined-meeting", () => {
+        clearTimers();
+        setNotice(null);
         videoEndsRef.current = Date.now() + callSecondsRef.current * 1000;
       });
       frame.on("left-meeting", () => {
-        clearTimeout(watchdog);
+        clearTimers();
         const hitLimit = videoEndsRef.current !== null && Date.now() >= videoEndsRef.current - 15_000;
         videoEndsRef.current = null;
-        void fallback(hitLimit ? "av.videoTimeLimit" : "av.videoEnded");
+        void fallback(hitLimit ? "av.videoTimeLimit" : "av.videoEnded", "left");
       });
-      frame.on("error", () => void fallback("av.videoFailed"));
-      frame.on("camera-error", () => void fallback("av.videoFailed"));
+      frame.on("error", (e) => {
+        clearTimers();
+        void fallback("av.videoFailed", dailyReason(e, "error"));
+      });
+      // A camera or microphone problem does not end the call: the patient can fix the permission
+      // in the browser, talk without camera, or press "Switch to text".
+      frame.on("camera-error", (e) => {
+        console.warn("[video] camera-error", dailyReason(e, "camera"));
+        setNotice(t("av.cameraProblem"));
+      });
       await frame.join({ url: r.conversationUrl!, token: r.meetingToken, userName: r.userName ?? "Patient" });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
-      await fallback(/minute|quota|limit|concurren|402|429/i.test(msg) ? "av.videoNoMinutes" : "av.videoFailed");
+      await fallback(/minute|quota|limit|concurren|402|429/i.test(msg) ? "av.videoNoMinutes" : "av.videoFailed", "start");
     } finally {
       setBusy(false);
     }

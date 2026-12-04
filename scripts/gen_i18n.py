@@ -475,6 +475,8 @@ k("av.videoTip","Speak normally. Captions of both sides appear here.","Parlez no
 k("av.videoEnded","The video call ended. You can continue here by text — your answers are kept.","L'appel vidéo est terminé. Vous pouvez continuer ici par écrit — vos réponses sont conservées.")
 k("av.videoFailed","The video could not start or was interrupted. We switched to text chat — your answers are kept.","La vidéo n'a pas pu démarrer ou a été interrompue. Nous sommes passés au clavardage — vos réponses sont conservées.")
 k("av.videoNoMinutes","Video is not available right now. We switched to text chat — your answers are kept.","La vidéo n'est pas disponible pour le moment. Nous sommes passés au clavardage — vos réponses sont conservées.")
+k("av.pressJoin","On the video screen, press “Join” to start the call (and allow the camera and microphone if your browser asks).","Sur l'écran vidéo, appuyez sur « Rejoindre » pour commencer l'appel (et autorisez la caméra et le micro si votre navigateur le demande).")
+k("av.cameraProblem","Your camera or microphone isn't available. Allow it in your browser, or press “Switch to text” — your answers are kept.","Votre caméra ou votre micro n'est pas disponible. Autorisez-les dans votre navigateur, ou appuyez sur « Passer au texte » — vos réponses sont conservées.")
 k("av.videoStopped","Switched to text chat. Your answers are kept.","Passage au clavardage. Vos réponses sont conservées.")
 k("av.videoDoneSubmitted","Thank you — your answers were sent. The video call has ended.","Merci — vos réponses ont été envoyées. L'appel vidéo est terminé.")
 k("av.photoTitle","📸 Photo of your incision","📸 Photo de votre incision")
