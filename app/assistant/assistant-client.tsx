@@ -199,8 +199,11 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
       videoEndsRef.current = null;
       setMode("video");
       const { default: Daily } = await import("@daily-co/daily-js");
-      videoRef.current = null; // the video area mounts only in video mode; wait for it
-      for (let i = 0; i < 100 && !videoRef.current; i++) await new Promise((ok) => setTimeout(ok, 20));
+      // The video area mounts only in video mode; wait until React has put it on the page.
+      // (Never clear the ref here: React sets it once, on mount.) Without a container the video
+      // service would open a small floating window instead, which the full-screen view covers.
+      for (let i = 0; i < 150 && !videoRef.current?.isConnected; i++) await new Promise((ok) => setTimeout(ok, 20));
+      if (!videoRef.current?.isConnected) throw new Error("no video container");
       // Supplying the name skips the video service's "What's your name?" box before joining.
       const frame = Daily.createFrame(videoRef.current!, {
         userName: r.userName ?? "Patient",
@@ -245,7 +248,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
       await frame.join({ url: r.conversationUrl!, token: r.meetingToken, userName: r.userName ?? "Patient" });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
-      await fallback(/minute|quota|limit|concurren|402|429/i.test(msg) ? "av.videoNoMinutes" : "av.videoFailed", "start");
+      await fallback(/minute|quota|limit|concurren|402|429/i.test(msg) ? "av.videoNoMinutes" : "av.videoFailed", `start:${msg.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}`);
     } finally {
       setBusy(false);
     }
