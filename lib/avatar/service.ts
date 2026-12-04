@@ -1,4 +1,4 @@
-// Kory (Agent 3) orchestration: one patient turn (text or video), the guided photo, persistence,
+// Maya (Agent 3) orchestration: one patient turn (text or video), the guided photo, persistence,
 // submission and audit.
 import "server-only";
 import fs from "node:fs";
@@ -90,7 +90,7 @@ export async function avatarTurn(sessionId: string, patientText: string, via: "t
 
 /**
  * Guided wound photo (end of the interview): save the photo for the APN, check its quality, and let
- * Kory coach a retake (up to 3 attempts) or move on to the read-back.
+ * Maya coach a retake (up to 3 attempts) or move on to the read-back.
  */
 export async function avatarPhoto(
   sessionId: string,
@@ -99,7 +99,7 @@ export async function avatarPhoto(
   check: typeof checkPhotoQuality = checkPhotoQuality,
 ): Promise<{ reply: string; session: AvatarSession; usable: boolean }> {
   const s0 = updateSession(sessionId, () => undefined);
-  if (s0.phase !== "photo") throw new Error("Kory is not asking for a photo right now.");
+  if (s0.phase !== "photo") throw new Error("Maya is not asking for a photo right now.");
   const file = src.dataUrl ? savePhotoFromDataUrl(s0.enrollmentId, src.dataUrl) : savePhotoFromSynthetic(s0.enrollmentId, String(src.synthetic ?? ""));
   update(() => {
     enrollmentState(s0.enrollmentId).photo = { file, source: "avatar", at: now().toISOString() };

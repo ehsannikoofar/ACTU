@@ -62,7 +62,7 @@ export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
     return j as { link?: string | null };
   }, []);
 
-  // Refresh the APN pane when the demo state changes (the patient submits, Kory finishes, a decision…).
+  // Refresh the APN pane when the demo state changes (the patient submits, Maya finishes, a decision…).
   useEffect(() => {
     const id = setInterval(async () => {
       try {
@@ -97,7 +97,7 @@ export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
   /** The five steps of the 3-minute story. Each sets up both panes. */
   const STEPS: Record<StepId, { title: string; run: () => Promise<void> }> = {
     1: { title: t("pv.s1"), run: async () => { await demo({ action: "scene", scene: "start" }); setLeft({ label: "Camila", src: "/patient/enr-01" }); setRight({ label: t("pv.worklist"), src: "/worklist" }); reload(leftRef); reload(rightRef); } },
-    2: { title: t("pv.s2"), run: async () => { const j = await demo({ action: "scene", scene: "camila-mid" }); if (j.link) setLeft({ label: "Camila · Kory", src: j.link }); setRight({ label: "Camila", src: "/patients/enr-01" }); } },
+    2: { title: t("pv.s2"), run: async () => { const j = await demo({ action: "scene", scene: "camila-mid" }); if (j.link) setLeft({ label: "Camila · Maya", src: j.link }); setRight({ label: "Camila", src: "/patients/enr-01" }); } },
     3: { title: t("pv.s3"), run: async () => { setRight({ label: "Camila", src: "/patients/enr-01" }); reload(rightRef); } },
     4: { title: t("pv.s4"), run: async () => { setRight({ label: "Camila", src: "/patients/enr-01#decision-h" }); } },
     5: { title: t("pv.s5"), run: async () => { await demo({ action: "scene", scene: "derrick" }); await demo({ action: "scene", scene: "desiree" }); setRight({ label: t("pv.worklist"), src: "/worklist" }); reload(rightRef); } },

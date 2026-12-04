@@ -15,7 +15,7 @@ import { type AvatarSession, enrollmentState, getState, reloadState, resetState,
 // Own copy of the data folder path (importing it from the store creates an import cycle at load time).
 const DATA_DIR = path.join(process.cwd(), "data");
 
-export type SceneId = "start" | "camila-mid" | "derrick" | "desiree";
+export type SceneId = "start" | "outreach-start" | "camila-mid" | "derrick" | "desiree" | "maya-warren";
 
 const CLEAR: Answers = {
   wound_open: "no", wound_fluid: "no", wound_redness: "no", sternum_click: "no", photo_sent: "yes",
@@ -32,6 +32,17 @@ export function sceneStart(): void {
   syncOutreach();
 }
 
+/**
+ * Outreach page: reset and put the clock at 4 days before the visit, so each "+24 h" lands exactly on
+ * the next outreach step: V−72 h invitation, V−48 h reminder, V−24 h call, then the visit.
+ */
+export function sceneOutreachStart(): void {
+  resetState();
+  const v = Date.parse(visitAt(getState().demo.startedAt));
+  jumpTo(new Date(v - 96 * 3_600_000 + 60_000));
+  syncOutreach();
+}
+
 function ensureStarted() {
   const v = Date.parse(visitAt(getState().demo.startedAt));
   if (now().getTime() < v - 72 * 3_600_000) jumpTo(new Date(v - 72 * 3_600_000 + 60_000));
@@ -39,7 +50,7 @@ function ensureStarted() {
 }
 
 /**
- * Camila, mid-interview with Kory: wound, pain and "how you are feeling" already answered, so the live
+ * Camila, mid-interview with Maya: wound, pain and "how you are feeling" already answered, so the live
  * segment is about 60 seconds (visit questions, readings, the guided photo, read-back). Returns a fresh
  * single-use link to open in the patient pane.
  */
@@ -80,6 +91,19 @@ export function sceneCamilaMid(): string {
       photoAttempts: 0,
       turnsSinceComplete: 0,
     };
+  });
+  return mintAvatarLink(e.id);
+}
+
+/**
+ * Maya calls Warren, the patient without MyChart (Agent 1's V−24 h call, made by the avatar):
+ * closes any earlier conversation of his and returns a fresh single-use link for the full-screen call.
+ */
+export function sceneMayaWarren(): string {
+  ensureStarted();
+  const e = COHORT.find((x) => x.mychartUser === null) ?? COHORT[COHORT.length - 1];
+  update((st) => {
+    for (const s of Object.values(st.avatarSessions ?? {})) if (s.enrollmentId === e.id && s.phase !== "submitted") s.phase = "ended";
   });
   return mintAvatarLink(e.id);
 }

@@ -13,5 +13,6 @@ export async function GET(req: Request, ctx: RouteContext<"/a/[token]">) {
     return NextResponse.redirect(new URL(`/assistant/link?reason=${res.reason === "invalid" ? "unknown" : res.reason}`, url), 303);
   }
   audit({ actor: { kind: "patient", enrollmentId: res.record.enrollmentId }, action: "avatar.link_opened", enrollmentId: res.record.enrollmentId });
-  return NextResponse.redirect(new URL("/assistant", url), 303);
+  // ?full=1 (presenter view): open Maya full screen. No other parameter is passed on.
+  return NextResponse.redirect(new URL(url.searchParams.get("full") === "1" ? "/assistant?full=1" : "/assistant", url), 303);
 }

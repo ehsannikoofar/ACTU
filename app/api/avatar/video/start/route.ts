@@ -34,7 +34,7 @@ export async function POST(req: Request) {
       x.turns.push({ role: "assistant", text, at: startedAt, via: "video" });
     });
     audit({ actor: { kind: "agent", name: "virtual-assistant" }, action: "avatar.video_started", enrollmentId: g.session.enrollmentId });
-    return NextResponse.json({ conversationUrl: conv.conversation_url, meetingToken: conv.meeting_token, conversationId: conv.conversation_id, maxSeconds: videoCallSeconds() });
+    return NextResponse.json({ conversationUrl: conv.conversation_url, meetingToken: conv.meeting_token, conversationId: conv.conversation_id, maxSeconds: videoCallSeconds(), userName: name ?? "Patient" });
   } catch (e) {
     const status = e instanceof TavusError ? e.status : 0;
     audit({ actor: { kind: "agent", name: "virtual-assistant" }, action: "avatar.video_failed", enrollmentId: g.session.enrollmentId, detail: { status } });

@@ -1,7 +1,7 @@
 // Arca Life Sciences MCP (V3 · A2): free, read-only literature search (PubMed, guidelines, Cochrane,
 // FDA, CDC). Verified on 2026-12-02: endpoint https://app.arca.inc/api/public/mcp, streamable HTTP,
 // no authentication, 4 tools (search_papers, search_medical, fetch_source_record, list_datasets).
-// Used only for the APN brief's "Latest evidence" panel, never for Kory. Only generic queries from
+// Used only for the APN brief's "Latest evidence" panel, never for Maya. Only generic queries from
 // lib/evidence/queries.ts are sent. Results are cached on disk (they contain no patient data) so the
 // demo works without the network once warmed (npm run check:arca).
 import "server-only";

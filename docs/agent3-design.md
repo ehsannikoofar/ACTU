@@ -1,6 +1,6 @@
 # Agent 3: AI Medical Assistant Avatar (V2), Design
 
-> **V3 (2026-12-02):** the assistant is renamed **Kory** (owner decision). V3 adds first-name greetings, varied wording, medical answers from reviewed knowledge cards only, and a guided wound photo at the end. See README §5c.
+> **V3 (2026-12-02):** the assistant is renamed **Maya** (owner decision). V3 adds first-name greetings, varied wording, medical answers from reviewed knowledge cards only, and a guided wound photo at the end. See README §5c.
 
 > **Branch:** `v2`. V1 is preserved at tag `v1.0` and is not modified.
 > **Owner direction (2026-11-29):** V1 works; build and add the avatar.

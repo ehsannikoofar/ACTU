@@ -1,6 +1,6 @@
 // ACTU pre-visit screening questionnaire — Table 9 of the final report ("Before your follow-up visit"),
 // reproduced item for item and in the report's order. V3 replaces the V1/V2 10-item version.
-// One definition for every channel (MyChart form, nurse/agent call, Kory) and for the FHIR Questionnaire.
+// One definition for every channel (MyChart form, nurse/agent call, Maya) and for the FHIR Questionnaire.
 // Pure and self-contained (no imports): safe on client and server and in command-line scripts.
 //
 // English wording is the report's. French wording is a draft translation for the proof of concept and

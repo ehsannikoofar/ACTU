@@ -89,7 +89,7 @@ if (!publicUrl) {
       "Could not open the tunnel. Cloudflare's own messages above show why (send a screenshot of them).\n" +
         "  Common causes: a VPN or firewall app, a network that blocks Cloudflare (try a phone hotspot),\n" +
         "  or a tunnel program built for the wrong chip (\"bad CPU type\" above). You can also set PUBLIC_BASE_URL.\n" +
-        "  Text chat with Kory still works without a tunnel: run  npm run dev",
+        "  Text chat with Maya still works without a tunnel: run  npm run dev",
     );
   }
   tunnel = opened.t;
@@ -180,6 +180,6 @@ for (let i = 0; i < 20 && !reachable; i++) {
 }
 console.log(
   reachable
-    ? `\n✓ Live avatar ready. Open http://localhost:${PORT} → Demo controls → Reset → Jump to V−72 h → Patient phones → assistant link → "Talk with Kory".\n  (Keep this window open. Ctrl+C stops the app and the tunnel.)\n`
+    ? `\n✓ Live avatar ready. Open http://localhost:${PORT} → Demo controls → Reset → Jump to V−72 h → Patient phones → assistant link → "Talk with Maya".\n  (Keep this window open. Ctrl+C stops the app and the tunnel.)\n`
     : `\n⚠ The app is running, but ${publicUrl} did not reach it yet. Wait a minute and retry; if it persists, use your own tunnel (PUBLIC_BASE_URL).\n`,
 );

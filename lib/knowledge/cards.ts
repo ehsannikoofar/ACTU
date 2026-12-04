@@ -3,7 +3,7 @@
 // `npm run refs:check`: every quote must appear on its cited page).
 //
 // • `apn` is our own clinical summary for the APN brief (Agent 2).
-// • `patient` is our own plain-language wording that the assistant (Kory) may say. It is general
+// • `patient` is our own plain-language wording that the assistant (Maya) may say. It is general
 //   education only, always deferring personal advice to the care team. Cards without `patient`
 //   are clinician-only.
 // • GAPS lists pathway topics the three books do not cover: those answers must come from UOHI

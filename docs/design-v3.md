@@ -18,9 +18,9 @@ Applied with Anthropic's front-end design skill (github.com/anthropics/skills, `
 **Type.** Headings in the system serif (New York on macOS), body in the system sans (SF). Both ship with the Mac, so the demo needs no web fonts and works offline. Numbers use tabular figures. No all-caps labels.
 
 **Layout.**
-- Presenter: a five-step story (Invitation → Kory → APN brief → Decision → Two contrasts), numbered because it is a true sequence, with one narration line and one primary button. Everything else is in "Presenter tools". Below: the patient's phone beside the APN's screen.
+- Presenter: a five-step story (Invitation → Maya → APN brief → Decision → Two contrasts), numbered because it is a true sequence, with one narration line and one primary button. Everything else is in "Presenter tools". Below: the patient's phone beside the APN's screen.
 - APN review: the brief and the decision in one main column; what was collected (photo, answers, outreach, Epic write-back, audit) in a quieter side column, with long items folded.
-- Kory in text mode: the conversation first; no empty video box.
+- Maya in text mode: the conversation first; no empty video box.
 
 **Changes after critique.** Removed app chrome and the demo-controls button inside the panes; sentence-case speaker and simulation labels; compact summary strip on the worklist; dev badge off for the live demo.
 

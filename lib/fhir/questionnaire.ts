@@ -1,4 +1,4 @@
-// One questionnaire definition for every channel (MyChart-style form, Agent 1 call, Kory avatar):
+// One questionnaire definition for every channel (MyChart-style form, Agent 1 call, Maya avatar):
 // a FHIR R4 Questionnaire generated from the report's Table 9 items (lib/pathway/questionnaire.ts),
 // and a QuestionnaireResponse builder whose output is identical across channels (only `authored`
 // and the channel tag differ). Pure module: unit-tested and usable on the client.

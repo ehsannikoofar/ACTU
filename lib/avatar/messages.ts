@@ -1,4 +1,4 @@
-// Fixed (non-generated) texts spoken or shown by Kory, the ACTU virtual assistant (Agent 3).
+// Fixed (non-generated) texts spoken or shown by Maya, the ACTU virtual assistant (Agent 3).
 // Everything safety-related, every medical fact, the photo coaching and the read-back are written
 // here (or in the reviewed knowledge cards), never by the model. Plain sentences only: they are also
 // spoken by the Tavus avatar, so no lists or markdown. EN/FR (FR is a draft translation).
@@ -13,7 +13,7 @@ import {
 } from "@/lib/pathway/questionnaire";
 
 type L = "en" | "fr";
-export const ASSISTANT_NAME = "Kory";
+export const ASSISTANT_NAME = "Maya";
 
 const hi = (name: string | null, lang: L) => (name ? (lang === "fr" ? `Bonjour ${name}` : `Hi ${name}`) : lang === "fr" ? "Bonjour" : "Hi");
 
@@ -29,7 +29,7 @@ export function resumeGreeting(lang: L, firstName: string | null = null): string
     : `${hi(firstName, lang)}, it's ${ASSISTANT_NAME} again. I'm an AI, not a nurse or a doctor. Let's pick up where we left off.`;
 }
 
-/** Acknowledgements for a concerning answer. Rotated so Kory never repeats the same sentence. */
+/** Acknowledgements for a concerning answer. Rotated so Maya never repeats the same sentence. */
 const CONCERN_ACKS: Record<L, string[]> = {
   en: [
     "I've noted that for your care team so they can look at it before your visit.",

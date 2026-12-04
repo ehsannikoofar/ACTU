@@ -137,7 +137,7 @@ Reset with **Reset demo** (the audit log on disk is kept).
 
 ## 5b. V2: Agent 3, the AI virtual assistant (avatar)
 
-Patients who don't want to fill out the form can **talk** to "Kory", an AI assistant, instead. Kory asks the same 10 questions (one **FHIR Questionnaire** shared by every channel), reads the answers back for confirmation and submits them. The result is the same FHIR `QuestionnaireResponse` as the form, and it goes to the worklist, Agent 2 and the APN decision note. Kory says it is an AI, not a nurse or doctor, and an **"AI Assistant"** badge is always on screen. Design and verified Tavus facts: `docs/agent3-design.md`.
+Patients who don't want to fill out the form can **talk** to "Maya", an AI assistant, instead. Maya asks the same 10 questions (one **FHIR Questionnaire** shared by every channel), reads the answers back for confirmation and submits them. The result is the same FHIR `QuestionnaireResponse` as the form, and it goes to the worklist, Agent 2 and the APN decision note. Maya says it is an AI, not a nurse or doctor, and an **"AI Assistant"** badge is always on screen. Design and verified Tavus facts: `docs/agent3-design.md`.
 
 **Try it in text mode (needs only `ANTHROPIC_API_KEY`):**
 1. Demo controls → **Reset demo** → **Jump to V−72 h**.
@@ -147,14 +147,14 @@ Patients who don't want to fill out the form can **talk** to "Kory", an AI assis
 
 Each assistant link works **once** and expires at the visit (max 72 h). Reopening it shows a friendly page with the contact number (`ACTU_CONTACT_PHONE`).
 
-**Live video avatar: Kory speaks to the patient (Tavus CVI, Free plan: 25 min/month, 1 call at a time).** This is the main experience; text chat is the backup.
+**Live video avatar: Maya speaks to the patient (Tavus CVI, Free plan: 25 min/month, 1 call at a time).** This is the main experience; text chat is the backup.
 1. In `.env`, set `ANTHROPIC_API_KEY` and `TAVUS_API_KEY` (Tavus developer portal → API keys).
 2. Start everything with one command, instead of `npm run dev`:
    ```bash
    npm run avatar
    ```
    This opens a free Cloudflare tunnel (Tavus must reach our Claude endpoint from its cloud). It then points the avatar (face `rc6fedbe63ea`, chosen 2026-11-29) at that tunnel with a fresh secret, starts the app, and checks the connection end to end. Wait for **"✓ Live avatar ready"**. Keep the window open; Ctrl+C stops everything.
-3. Demo controls → Reset → Jump to V−72 h → Patient phones → assistant link → **🎥 Talk with Kory (video and voice)**. Allow the camera and microphone.
+3. Demo controls → Reset → Jump to V−72 h → Patient phones → assistant link → **🎥 Talk with Maya (video and voice)**. Allow the camera and microphone.
 4. If the call can't connect within 20 s, drops, or runs out of minutes, the page switches to text automatically and keeps the answers. Minutes used are shown on Demo controls.
 
 To rehearse without using minutes, set `AVATAR_TAVUS_TEST_MODE=true` in `.env`. Tavus creates the call but the avatar doesn't join, so you can practise the clicks and see the fallback. Set it back to `false` for real calls.
@@ -167,12 +167,12 @@ Using your own tunnel (e.g. ngrok) instead: set `PUBLIC_BASE_URL` and `TAVUS_LLM
 
 | Area | V3 |
 |---|---|
-| Questionnaire | The report's **Table 9**, item for item (FHIR Questionnaire 2.0.0), shared by MyChart, Agent 1's call and Kory. One-tap answers; the fluid-type question only after a "yes"; optional readings folded away. |
+| Questionnaire | The report's **Table 9**, item for item (FHIR Questionnaire 2.0.0), shared by MyChart, Agent 1's call and Maya. One-tap answers; the fluid-type question only after a "yes"; optional readings folded away. |
 | Decision logic | The report's pathway: **2 key questions** (sutures to remove? new or ongoing concern?) → **4 settings** (virtual visit with the surgeon, suture removal closer to home, in-person ACTU, phone advice). Any doubt stays in person. The Suitability Index (same weights) is supporting evidence. |
 | APN brief | One glance: recommendation, the two key questions, flags, key observations with source chips and book citations, photo, context, missing data. Textbook notes, latest evidence and the index breakdown are folded. |
 | Medical knowledge | Your three books (Harrison's Part 6, Braunwald's, Toronto Notes) are searched locally; 11 reviewed knowledge cards with page citations, checked word for word (`npm run refs:check`). The books never go to GitHub. |
 | Latest evidence | Arca Life Sciences MCP (free, no key): PubMed, Cochrane, guidelines. Only generic topic searches are sent; results are cached for the demo. |
-| Kory (was Alex) | First name, warmer and varied wording, medical answers only from reviewed cards, and a guided wound photo at the end (quality check, up to 3 coached retakes). |
+| Maya (was Maya, then Alex) | First name, warmer and varied wording, medical answers only from reviewed cards, and a guided wound photo at the end (quality check, up to 3 coached retakes). |
 | Presenter | `/present`: patient phone and APN screen side by side, one-click scenes, rehearsal backup, shadow mode. `/governance`: data flows, guardrails, readiness checklist. |
 
 **One-time setup on your Mac:**
@@ -185,16 +185,16 @@ npm run refs:check     # quality + citation check of the books (they stay in ref
 ```bash
 npm run check:arca     # confirms Arca works and caches the evidence for the demo
 ```
-Then start as before with `npm run avatar` (the avatar is renamed to Kory automatically).
+Then start as before with `npm run avatar` (the avatar is renamed to Maya automatically).
 
 **3-minute demo script (after your slides):** open `/present` (sign in to Epic first in the same browser).
 1. **↺ Reset · V−72 h**. The narration explains the MyChart invitation.
-2. **🎥 Camila mid-interview with Kory**. Click *Talk with Kory*, answer the last few questions, then take the photo: use the demo picker's *Blurry* image first to show the coached retake, then *Healing well*. Confirm the read-back.
+2. **🎥 Camila mid-interview with Maya**. Click *Talk with Maya*, answer the last few questions, then take the photo: use the demo picker's *Blurry* image first to show the coached retake, then *Healing well*. Confirm the read-back.
 3. The APN pane refreshes: **Run assistant** → one-glance brief → choose the setting → note filed in Epic.
 4. One click each: **🧵 Derrick** (sutures → closer to home) and **🔴 Desiree** (red flags → in person), Run assistant.
 5. Optional: **Governance** button (right pane) for the "how is this safe?" question.
 
-**Backups for the day:** after a good rehearsal, click **💾 Save as backup**; on the day, **⏪ Restore backup** brings back that exact state. Record a rehearsal of the Kory call and save it as `public/demo/kory-backup.mp4` to get a **▶ Play backup video** button.
+**Backups for the day:** after a good rehearsal, click **💾 Save as backup**; on the day, **⏪ Restore backup** brings back that exact state. Record a rehearsal of the Maya call and save it as `public/demo/kory-backup.mp4` to get a **▶ Play backup video** button.
 
 ## 6. What is real vs simulated
 

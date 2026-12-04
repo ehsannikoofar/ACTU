@@ -1,4 +1,4 @@
-// Kory (Agent 3) conversation controller. Pure: the model is injected, so every rule is unit-testable.
+// Maya (Agent 3) conversation controller. Pure: the model is injected, so every rule is unit-testable.
 // The model understands the patient and phrases the conversation; this code owns everything that must
 // be exact: answer validation and storage, concern acknowledgements, the 911 sentence, every medical
 // fact (reviewed knowledge cards only), the guided photo step, the read-back and submission.
@@ -24,7 +24,7 @@ export const INTENTS = [
 ] as const;
 export type Intent = (typeof INTENTS)[number];
 
-/** Cards Kory may read to patients (they have reviewed plain-language wording). */
+/** Cards Maya may read to patients (they have reviewed plain-language wording). */
 export const PATIENT_CARDS = CARDS.filter((c) => c.patient);
 export const PATIENT_CARD_IDS = PATIENT_CARDS.map((c) => c.id);
 
@@ -94,7 +94,7 @@ function applyUpdates(draft: Answers, raw: ModelTurn["updates"]) {
 }
 
 const THANKS = /^(thank you|thanks|merci)\b[^.!?]*[.!?]\s*/i;
-/** Drop an opening "thank you" when Kory already thanked the patient in the last few turns. */
+/** Drop an opening "thank you" when Maya already thanked the patient in the last few turns. */
 export function dethank(say: string, transcript: ModelInput["transcript"]): string {
   const recent = transcript.filter((t) => t.role === "assistant").slice(-3);
   const thankedRecently = recent.some((t) => /\b(thank|thanks|merci)\b/i.test(t.text));

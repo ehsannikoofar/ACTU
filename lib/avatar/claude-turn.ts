@@ -1,4 +1,4 @@
-// Kory's model function: Claude understands the patient and phrases the conversation.
+// Maya's model function: Claude understands the patient and phrases the conversation.
 // Structured output only; the engine (lib/avatar/engine.ts) decides what is stored and which fixed,
 // reviewed sentences are said verbatim (safety, medical facts, photo coaching, read-back).
 import "server-only";

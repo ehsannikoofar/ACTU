@@ -71,7 +71,7 @@ export interface AvatarSession {
   redFlagAcknowledged: boolean;
   /** V3: guided wound photo at the end of the interview. */
   photoAttempts?: number;
-  /** V3: index into the rotating acknowledgement phrases (keeps Kory from repeating itself). */
+  /** V3: index into the rotating acknowledgement phrases (keeps Maya from repeating itself). */
   ackIndex?: number;
   turnsSinceComplete?: number;
   greeted: boolean;

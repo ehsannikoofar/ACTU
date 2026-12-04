@@ -6,22 +6,31 @@ import { requireClinician, sameOrigin } from "@/lib/guards";
 import { seedOrNote, syncOutreach } from "@/lib/service";
 import { checkMcpTools } from "@/lib/mcp/check";
 import { getState, resetState, update } from "@/lib/store";
-import { backupInfo, restoreBackup, saveBackup, sceneCamilaMid, sceneDerrick, sceneDesiree, sceneStart, stateVersion } from "@/lib/demo/scenes";
+import { backupInfo, restoreBackup, saveBackup, sceneCamilaMid, sceneDerrick, sceneDesiree, sceneMayaWarren, sceneOutreachStart, sceneStart, stateVersion } from "@/lib/demo/scenes";
 
 // Demo controls: fast-forward the clock, reset, file synthetic OR notes to the sandbox.
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: "cross-origin" }, { status: 403 });
-  const body = (await req.json()) as { action: string; hoursBeforeVisit?: number; scene?: string; on?: boolean };
+  const body = (await req.json()) as { action: string; hoursBeforeVisit?: number; hours?: number; scene?: string; on?: boolean };
   if (body.action === "scene") {
     const scene = String((body as { scene?: string }).scene ?? "");
     let link: string | null = null;
     if (scene === "start") sceneStart();
+    else if (scene === "outreach-start") sceneOutreachStart();
     else if (scene === "camila-mid") link = sceneCamilaMid();
     else if (scene === "derrick") await sceneDerrick();
     else if (scene === "desiree") await sceneDesiree();
+    else if (scene === "maya-warren") link = sceneMayaWarren();
     else return NextResponse.json({ error: "unknown scene" }, { status: 400 });
     audit({ actor: { kind: "system" }, action: "demo.scene", detail: { scene } });
     return NextResponse.json({ ok: true, link });
+  }
+  // Fast-forward the demo clock by N hours (Outreach page). The clock only moves forward.
+  if (body.action === "advance" && typeof body.hours === "number" && body.hours > 0 && body.hours <= 96) {
+    setNow(new Date(now().getTime() + body.hours * 3_600_000));
+    syncOutreach();
+    audit({ actor: { kind: "system" }, action: "demo.clock.advance", detail: { hours: body.hours } });
+    return NextResponse.json({ ok: true, now: now().toISOString() });
   }
   if (body.action === "backup-save") {
     saveBackup();
@@ -74,5 +83,5 @@ export async function POST(req: Request) {
 
 // Presenter view: a version stamp that changes whenever the demo state is written, plus backup status.
 export async function GET() {
-  return NextResponse.json({ v: stateVersion(), backup: backupInfo(), shadowMode: Boolean(getState().demo.shadowMode), now: now().toISOString() });
+  return NextResponse.json({ v: stateVersion(), backup: backupInfo(), shadowMode: Boolean(getState().demo.shadowMode), now: now().toISOString(), visit: visitAt(getState().demo.startedAt) });
 }

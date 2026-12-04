@@ -1,4 +1,4 @@
-// Kory's photo quality check (V3 · C3): is this photo good enough for the APN to review?
+// Maya's photo quality check (V3 · C3): is this photo good enough for the APN to review?
 // Judges image QUALITY only (focus, light, framing). It never comments on the wound itself: clinical
 // findings are Agent 2's job, reviewed by the APN.
 import "server-only";

@@ -14,7 +14,7 @@ type Dict = Record<string, string>;
 
 // Minimal shape of the daily-js call frame we use.
 interface CallFrame {
-  join(o: { url: string; token?: string }): Promise<unknown>;
+  join(o: { url: string; token?: string; userName?: string }): Promise<unknown>;
   leave(): Promise<unknown>;
   destroy(): Promise<void>;
   on(ev: string, cb: (e?: unknown) => void): CallFrame;
@@ -44,7 +44,7 @@ async function resizeImage(file: File): Promise<string> {
   }
 }
 
-export function AssistantClient({ initial, dicts, photos, videoAvailable, total }: { initial: View; dicts: Record<Lang, Dict>; photos: string[]; videoAvailable: boolean; total: number }) {
+export function AssistantClient({ initial, dicts, photos, videoAvailable, total, full = false }: { initial: View; dicts: Record<Lang, Dict>; photos: string[]; videoAvailable: boolean; total: number; full?: boolean }) {
   const [view, setView] = useState<View>(initial);
   const [mode, setMode] = useState<"start" | "text" | "video">(initial.turns.length ? "text" : "start");
   const [busy, setBusy] = useState(false);
@@ -76,7 +76,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
     const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error((j as { error?: string }).error ?? `HTTP ${res.status}`);
-    return j as View & { submitted?: boolean; conversationUrl?: string; meetingToken?: string; conversationId?: string; maxSeconds?: number; reply?: string; view?: View };
+    return j as View & { submitted?: boolean; conversationUrl?: string; meetingToken?: string; conversationId?: string; maxSeconds?: number; userName?: string; reply?: string; view?: View };
   }, []);
 
   async function start(lang: Lang) {
@@ -117,7 +117,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
     }
   }
 
-  /** In a video call, have the avatar say Kory's reply aloud (Tavus "echo" interaction). */
+  /** In a video call, have the avatar say Maya's reply aloud (Tavus "echo" interaction). */
   function speak(text: string) {
     const f = frameRef.current;
     if (!f || !conversationIdRef.current) return;
@@ -191,7 +191,10 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
       const { default: Daily } = await import("@daily-co/daily-js");
       videoRef.current = null; // the video area mounts only in video mode; wait for it
       for (let i = 0; i < 100 && !videoRef.current; i++) await new Promise((ok) => setTimeout(ok, 20));
+      // Supplying the name skips the video service's "What's your name?" box before joining.
       const frame = Daily.createFrame(videoRef.current!, {
+        userName: r.userName ?? "Patient",
+        showUserNameChangeUI: false,
         showLeaveButton: true,
         iframeStyle: { width: "100%", height: "100%", border: "0", borderRadius: "14px" },
       }) as unknown as CallFrame;
@@ -210,7 +213,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
       });
       frame.on("error", () => void fallback("av.videoFailed"));
       frame.on("camera-error", () => void fallback("av.videoFailed"));
-      await frame.join({ url: r.conversationUrl!, token: r.meetingToken });
+      await frame.join({ url: r.conversationUrl!, token: r.meetingToken, userName: r.userName ?? "Patient" });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
       await fallback(/minute|quota|limit|concurren|402|429/i.test(msg) ? "av.videoNoMinutes" : "av.videoFailed");
@@ -254,10 +257,20 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total 
 
   const done = view.phase === "submitted";
   return (
-    <div className="stack" lang={view.lang === "fr" ? "fr-CA" : "en-CA"}>
+    <div className={`stack ${full ? "av-full" : ""}`} lang={view.lang === "fr" ? "fr-CA" : "en-CA"}>
       <div className="av-bar" role="region" aria-label={t("av.identity")}>
         <span className="badge info av-ai" aria-label={t("av.aiBadgeLong")}>🤖 {t("av.aiBadge")}</span>
         <strong>{t("av.name")}</strong>
+        {mode === "video" && secondsLeft !== null && (
+          <span className={`av-bar-timer ${secondsLeft <= 30 ? "is-low" : ""}`} role="timer" aria-label={t("av.timeLeft", { t: `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}` })}>
+            ⏱ {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
+          </span>
+        )}
+        {full && (
+          <button type="button" className="btn small ghost" onClick={() => (document.fullscreenElement ? void document.exitFullscreen() : void document.documentElement.requestFullscreen().catch(() => undefined))}>
+            ⛶ {t("av.fullscreen")}
+          </button>
+        )}
         <span className="row" role="group" aria-label={t("av.language")} style={{ marginLeft: "auto" }}>
           {(["en", "fr"] as Lang[]).map((l) => (
             <button key={l} type="button" className={`btn small ${view.lang === l ? "" : "ghost"}`} aria-pressed={view.lang === l} onClick={() => (mode === "start" ? setView((x) => ({ ...x, lang: l })) : switchLang(l))} lang={l}>

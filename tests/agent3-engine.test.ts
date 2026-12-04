@@ -30,7 +30,7 @@ delete lastMissing.family_doctor;
 const run = (state: EngineState, model: ModelFn, text = "…", transcript: { role: "assistant" | "patient"; text: string }[] = []) =>
   runTurn({ state, patientText: text, transcript, model, phone: PHONE });
 
-describe("Kory engine — answers", () => {
+describe("Maya engine — answers", () => {
   it("stores only valid items and values (numbers, choices, yes/no)", async () => {
     const r = await run(start, scripted({
       updates: [
@@ -53,7 +53,7 @@ describe("Kory engine — answers", () => {
   });
 });
 
-describe("Kory engine — sounding human", () => {
+describe("Maya engine — sounding human", () => {
   it("acknowledges each new concern with a rotating, fixed sentence (no repeated wording)", async () => {
     const a = await run(start, scripted({ updates: [{ linkId: "wound_fluid", value: "yes" }], say: "What does the fluid look like?" }));
     expect(a.reply).toBe(`${M.concernAck("en", 0)} What does the fluid look like?`);
@@ -65,21 +65,21 @@ describe("Kory engine — sounding human", () => {
     expect(c.reply).toBe("Next question?");
   });
 
-  it("drops an opening thank-you when Kory thanked the patient recently", () => {
+  it("drops an opening thank-you when Maya thanked the patient recently", () => {
     const recent = [{ role: "assistant" as const, text: "Thank you, that helps." }];
     expect(dethank("Thanks for that. Any fever?", recent)).toBe("Any fever?");
     expect(dethank("Thanks for that. Any fever?", [])).toBe("Thanks for that. Any fever?");
   });
 
   it("greets the patient by first name and discloses it is an AI, not a nurse or doctor", () => {
-    expect(M.greeting("en", "Camila")).toMatch(/^Hi Camila, I'm Kory/);
+    expect(M.greeting("en", "Camila")).toMatch(/^Hi Camila, I'm Maya/);
     expect(M.greeting("en", "Camila")).toContain("I'm an AI assistant, not a nurse or a doctor.");
     expect(M.greeting("fr", "Camila")).toContain("pas une infirmière ni un médecin");
     expect(M.greeting("en", "Camila")).toContain("call 911");
   });
 });
 
-describe("Kory engine — medical questions use reviewed knowledge only", () => {
+describe("Maya engine — medical questions use reviewed knowledge only", () => {
   it("reads the reviewed card wording, never the model's medical text", async () => {
     const id = PATIENT_CARD_IDS[0];
     const r = await run(start, scripted({ intent: "medical_question", card_id: id, say: "Shall we continue?" }));
@@ -106,7 +106,7 @@ describe("Kory engine — medical questions use reviewed knowledge only", () => 
   });
 });
 
-describe("Kory engine — guided wound photo at the end", () => {
+describe("Maya engine — guided wound photo at the end", () => {
   it("moves to the photo step once the questions are done and the model is ready", async () => {
     const r = await run({ ...start, draft: lastMissing }, scripted({ updates: [{ linkId: "family_doctor", value: "yes" }], ready_for_photo: true, say: "MODEL TEXT" }));
     expect(r.state.phase).toBe("photo");
@@ -149,7 +149,7 @@ describe("Kory engine — guided wound photo at the end", () => {
   });
 });
 
-describe("Kory engine — read-back and submission", () => {
+describe("Maya engine — read-back and submission", () => {
   const complete: Answers = { ...answered, photo_sent: "yes" };
 
   it("read-back is code-generated and mentions concerns, pain, preference and the photo", () => {

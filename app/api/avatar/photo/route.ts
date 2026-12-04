@@ -5,7 +5,7 @@ import { avatarPhoto, publicView } from "@/lib/avatar/service";
 
 export const maxDuration = 60;
 
-// Kory's guided wound photo: a photo taken with the phone camera (data URL, resized in the browser)
+// Maya's guided wound photo: a photo taken with the phone camera (data URL, resized in the browser)
 // or, for the demo, one of the synthetic images. The photo goes to this app only, never to Tavus.
 export async function POST(req: Request) {
   const g = await requireAvatarSession(req);
