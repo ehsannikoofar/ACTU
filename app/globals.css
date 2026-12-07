@@ -421,6 +421,27 @@ details.side-fold > summary h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .status-tile.is-green .status-dot { animation: none; } }
 @media (max-width: 900px) { .status-bar { grid-template-columns: 1fr 1fr; } .status-refresh { grid-column: 1 / -1; justify-self: start; } }
 
+/* V3.1 item 7: Claude token counter + Tavus minutes */
+.usage-meter { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 10px; margin-top: 10px; align-items: stretch; }
+.usage-claude { position: relative; cursor: help; }
+.usage-claude:focus-visible { outline: 3px solid var(--focus, #0b5fff); outline-offset: 2px; }
+.usage-main { flex: 1; min-width: 0; }
+.usage-warn { font-weight: 600; }
+.usage-claude.is-amber .usage-warn { color: var(--warn); }
+.usage-claude.is-red .usage-warn { color: var(--danger); }
+.usage-bar { height: 8px; margin: 6px 0 4px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.usage-bar span { display: block; height: 100%; background: #16a34a; border-radius: 999px; }
+.usage-claude.is-amber .usage-bar span { background: #d97706; }
+.usage-claude.is-red .usage-bar span { background: var(--danger); }
+.usage-pop { display: none; position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; min-width: min(420px, 90vw); padding: 12px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 14%); }
+.usage-pop p { margin: 4px 0 0; }
+.usage-claude:hover .usage-pop, .usage-claude:focus-within .usage-pop { display: block; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 6px; }
+.usage-table th, .usage-table td { padding: 3px 6px; text-align: right; border-bottom: 1px solid var(--border); }
+.usage-table th[scope="row"], .usage-table thead th:first-child { text-align: left; font-weight: 600; }
+.usage-reset { align-self: center; }
+@media (max-width: 900px) { .usage-meter { grid-template-columns: 1fr; } .usage-reset { justify-self: start; } }
+
 .hub-head { text-align: center; margin-top: 18px; }
 .hub-head .lead { margin-left: auto; margin-right: auto; }
 ol.agent-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }

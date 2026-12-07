@@ -1,6 +1,7 @@
 // Server-side configuration read from environment variables (.env, gitignored).
 // Never import this from client components.
 import "server-only";
+import { parseBudget } from "@/lib/usage/budget";
 
 function env(name: string, fallback = ""): string {
   const v = process.env[name];
@@ -55,6 +56,8 @@ export const config = {
   claude: {
     model: env("CLAUDE_MODEL", "claude-opus-5-5"),
     configured: looksConfigured(env("ANTHROPIC_API_KEY")),
+    /** V3.1 item 7: token budget for the presenter's counter (input + output, all agents). Not a billing limit. */
+    tokenBudget: parseBudget(env("CLAUDE_TOKEN_BUDGET")),
   },
 };
 

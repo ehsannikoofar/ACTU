@@ -3,6 +3,7 @@ import { getT } from "@/lib/i18n/server";
 import { AgentSprite } from "./agent-sprites";
 import { HubTools } from "./hub-tools";
 import { StatusBar } from "./status-bar";
+import { UsageMeter } from "./usage-meter";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function PresenterHub() {
   return (
     <div className="hub stack">
       <StatusBar />
+      <UsageMeter />
       <header className="hub-head">
         <h1>{t("pv2.title")}</h1>
         <p className="lead">{t("pv2.lead")}</p>
