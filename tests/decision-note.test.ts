@@ -6,10 +6,9 @@ import { ITEMS, isEnabled, type Answers } from "@/lib/pathway/questionnaire";
 
 const answers: Answers = {
   wound_open: "no", wound_fluid: "yes", wound_fluid_type: ["cloudy"], wound_redness: "no", sternum_click: "no", photo_sent: "yes",
-  pain_score: 3, pain_worse: "no", pain_controlled: "yes",
-  fever: "no", breathless: "no", chest_pain: "no", nausea: "no", meds_taken: "yes",
-  has_device: "yes", has_internet: "no", can_video: "yes", preference: "phone", family_doctor: "yes",
-  temp_c: 37.6,
+  pain_worse: "no", pain_controlled: "yes",
+  fever: "no", breathless: "no", chest_pain: "no", nausea: "no", meds_taken: "yes", weight_gain: "no",
+  has_device: "yes", has_internet: "no", can_video: "yes", preference: "phone",
 };
 const f = { present: false, confidence: 0.9, evidence: "" };
 const photo = { usable: true, description: "Midline incision.", findings: { incision_opening: f, drainage: { ...f, present: true }, spreading_redness: f, protruding_suture_or_wire: f } };
@@ -26,10 +25,10 @@ describe("decision note filed to Epic (Option A)", () => {
   it("contains every applicable Table 9 answer with concerns and barriers marked", () => {
     for (const i of ITEMS.filter((x) => x.required && isEnabled(x, answers))) expect(text).toContain(i.text.en);
     expect(text).toMatch(/Is any fluid leaking from your incision\? Yes {2}\[concern\]/);
-    expect(text).toContain("If yes, what does it look like? Cloudy, yellow or green");
+    expect(text).toContain("What does the fluid look like? Cloudy, yellow or green");
     expect(text).toMatch(/Do you have reliable internet at home\? No {2}\[barrier\]/);
-    expect(text).toContain("Highest temperature 37.6 °C");
-    expect(text).not.toContain("Heart rate"); // optional readings not given are left out
+    expect(text).toContain("FAMILY DOCTOR / NP (from Epic): not recorded in Epic");
+    expect(text).not.toContain("Anything else"); // the optional comment is left out when not given
   });
 
   it("states the report's two key questions and the assistant's headline", () => {

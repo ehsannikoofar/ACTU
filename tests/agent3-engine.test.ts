@@ -20,12 +20,12 @@ const start: EngineState = { lang: "en", phase: "collecting", draft: {}, redFlag
 /** Every required question answered except the photo (which the photo step answers). */
 const answered: Answers = {
   wound_open: "no", wound_fluid: "no", wound_redness: "no", sternum_click: "no",
-  pain_score: 2, pain_worse: "no", pain_controlled: "yes",
-  fever: "no", breathless: "no", chest_pain: "no", nausea: "no", meds_taken: "yes",
-  has_device: "yes", has_internet: "yes", can_video: "yes", preference: "video", family_doctor: "yes",
+  pain_worse: "no", pain_controlled: "yes",
+  fever: "no", breathless: "no", chest_pain: "no", nausea: "no", meds_taken: "yes", weight_gain: "no",
+  has_device: "yes", has_internet: "yes", can_video: "yes", preference: "video",
 };
 const lastMissing: Answers = { ...answered };
-delete lastMissing.family_doctor;
+delete lastMissing.preference;
 
 const run = (state: EngineState, model: ModelFn, text = "…", transcript: { role: "assistant" | "patient"; text: string }[] = []) =>
   runTurn({ state, patientText: text, transcript, model, phone: PHONE });
@@ -35,14 +35,15 @@ describe("Maya engine — answers", () => {
     const r = await run(start, scripted({
       updates: [
         { linkId: "fever", value: "no" },
-        { linkId: "pain_score", value: "4" },
+        { linkId: "preference", value: "phone" },
         { linkId: "made_up", value: "yes" },
         { linkId: "wound_open", value: "maybe" },
         { linkId: "pain_worse", value: "12" },
+        { linkId: "pain_score", value: "4" }, // removed in V3.1
         { linkId: "photo_sent", value: "yes" }, // only the photo step may answer this
       ],
     }));
-    expect(r.state.draft).toEqual({ fever: "no", pain_score: 4 });
+    expect(r.state.draft).toEqual({ fever: "no", preference: "phone" });
     expect(r.reply).toBe("Next question?");
   });
 
@@ -108,7 +109,7 @@ describe("Maya engine — medical questions use reviewed knowledge only", () => 
 
 describe("Maya engine — guided wound photo at the end", () => {
   it("moves to the photo step once the questions are done and the model is ready", async () => {
-    const r = await run({ ...start, draft: lastMissing }, scripted({ updates: [{ linkId: "family_doctor", value: "yes" }], ready_for_photo: true, say: "MODEL TEXT" }));
+    const r = await run({ ...start, draft: lastMissing }, scripted({ updates: [{ linkId: "preference", value: "video" }], ready_for_photo: true, say: "MODEL TEXT" }));
     expect(r.state.phase).toBe("photo");
     expect(r.reply).toBe(M.photoIntro("en", "Camila"));
   });
@@ -152,10 +153,9 @@ describe("Maya engine — guided wound photo at the end", () => {
 describe("Maya engine — read-back and submission", () => {
   const complete: Answers = { ...answered, photo_sent: "yes" };
 
-  it("read-back is code-generated and mentions concerns, pain, preference and the photo", () => {
-    const text = M.summary({ ...complete, fever: "yes", pain_score: 6 }, "en");
+  it("read-back is code-generated and mentions concerns, preference and the photo", () => {
+    const text = M.summary({ ...complete, fever: "yes" }, "en");
     expect(text).toContain("fever, chills or night sweats");
-    expect(text).toContain("pain at 6 out of 10");
     expect(text).toContain("you'd prefer a follow-up video");
     expect(text).toContain("your photo came through");
     expect(M.summary(complete, "en")).toContain("No problems with your wound or how you're feeling");

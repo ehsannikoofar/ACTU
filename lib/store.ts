@@ -4,7 +4,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import type { OutreachEvent } from "@/lib/pathway/outreach";
-import type { Answers } from "@/lib/pathway/questionnaire";
+import { type Answers, sanitizeAnswers } from "@/lib/pathway/questionnaire";
 import type { Setting } from "@/lib/pathway/suitability";
 
 const DATA_DIR = path.join(process.cwd(), "data");
@@ -29,6 +29,16 @@ export interface EnrollmentState {
   /** FHIR QuestionnaireResponse (lib/fhir/questionnaire.ts) — identical across channels; kept in the app (Epic does not accept it, V1 audit B3). */
   questionnaireResponse?: unknown | null;
   photo: { file: string; source: "mychart" | "call" | "avatar"; at: string } | null;
+  /**
+   * V3.1 · item 5: the photo needs a nurse's follow-up — no photo (with the patient's reason), or the
+   * best of 3 unclear attempts. Shown on the worklist and in the decision note.
+   */
+  photoFollowUp?: { kind: "no_photo" | "unclear"; detail: string; at: string } | null;
+  /**
+   * V3.1 · item 6: answers collected so far in a conversation that has not been submitted yet
+   * (e.g. the call dropped). Never treated as a completed screening; shown to the APN as partial.
+   */
+  answersInProgress?: { answers: Answers; source: "call" | "avatar"; at: string } | null;
   call: { id: string; turns: CallTurn[]; video: boolean | null; lang: "en" | "fr"; draft: Answers; photoCaptured: boolean; ended: boolean } | null;
   assistant: unknown | null; // AssistantResult (lib/agents/assistant.ts)
   decision: {
@@ -103,10 +113,22 @@ function fresh(): AppState {
 
 const g = globalThis as unknown as { __actuState?: AppState };
 
+/**
+ * State saved by v3.0 can hold answers to questions the V3.1 short questionnaire removed (pain score,
+ * home readings, family doctor). Drop them on load so every screen and agent sees only current items.
+ */
+function migrate(s: AppState): AppState {
+  for (const e of Object.values(s.enrollments ?? {})) {
+    if (e.answers) e.answers = sanitizeAnswers(e.answers as Record<string, unknown>);
+    if (e.answersInProgress) e.answersInProgress.answers = sanitizeAnswers(e.answersInProgress.answers as Record<string, unknown>);
+  }
+  return s;
+}
+
 export function getState(): AppState {
   if (!g.__actuState) {
     try {
-      g.__actuState = JSON.parse(fs.readFileSync(FILE, "utf8")) as AppState;
+      g.__actuState = migrate(JSON.parse(fs.readFileSync(FILE, "utf8")) as AppState);
     } catch {
       g.__actuState = fresh();
     }

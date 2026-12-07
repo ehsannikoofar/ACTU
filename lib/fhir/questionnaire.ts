@@ -19,7 +19,7 @@ import {
 
 export const QUESTIONNAIRE_URL = "urn:actu-poc:Questionnaire:pre-visit-screening";
 /** 2.0.0 = the report's Table 9 (V3). 1.0.0 was the 10-item V1/V2 version. */
-export const QUESTIONNAIRE_VERSION = "2.0.0";
+export const QUESTIONNAIRE_VERSION = "3.1.0";
 export const QUESTIONNAIRE_CANONICAL = `${QUESTIONNAIRE_URL}|${QUESTIONNAIRE_VERSION}`;
 const TRANSLATION = "http://hl7.org/fhir/StructureDefinition/translation";
 const OPTION_SYSTEM = "urn:actu-poc:CodeSystem:screening-options";

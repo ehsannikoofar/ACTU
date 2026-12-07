@@ -22,11 +22,21 @@ export async function POST(req: Request, ctx: RouteContext<"/api/patients/[id]/q
   }
   // Drop answers to questions that do not apply (e.g. fluid type when no fluid is leaking).
   for (const item of ITEMS) if (!isEnabled(item, answers)) delete answers[item.id];
+  if (body.syntheticPhoto) answers.photo_sent = "yes";
+  if (answers.photo_sent === "yes" && !body.syntheticPhoto) return NextResponse.json({ error: "Please add a photo, or tell us why you can't." }, { status: 400 });
   if (missingItems(answers).length) return NextResponse.json({ error: "Please answer every required question." }, { status: 400 });
+  const at = now().toISOString();
   if (body.syntheticPhoto) {
     const file = savePhotoFromSynthetic(e.value.id, body.syntheticPhoto);
     update(() => {
-      enrollmentState(e.value.id).photo = { file, source: "mychart", at: now().toISOString() };
+      const st = enrollmentState(e.value.id);
+      st.photo = { file, source: "mychart", at };
+      st.photoFollowUp = null;
+    });
+  } else {
+    // Item 5: no photo → the reason is kept and the patient is flagged for nurse follow-up.
+    update(() => {
+      enrollmentState(e.value.id).photoFollowUp = { kind: "no_photo", detail: String(answers.photo_missing_reason ?? ""), at };
     });
   }
   await recordScreening({ enrollmentId: e.value.id, answers, source: "mychart", actor: { kind: "patient", enrollmentId: e.value.id } });

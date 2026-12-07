@@ -4,27 +4,27 @@ import { checkToken, hashToken, linkExpiry, looksLikeToken, mintRecord } from "@
 import { ITEMS, type Answers } from "@/lib/pathway/questionnaire";
 
 const answers: Answers = {
-  wound_open: "no", wound_fluid: "yes", wound_fluid_type: ["clear", "bloody"], wound_redness: "no", sternum_click: "yes", photo_sent: "yes",
-  pain_score: 4, pain_worse: "no", pain_controlled: "yes", fever: "no", breathless: "no", chest_pain: "no", nausea: "no", meds_taken: "yes",
-  has_device: "yes", has_internet: "yes", can_video: "yes", preference: "video", family_doctor: "no",
-  temp_c: 37.2, heart_rate: 84, other: "Itchy scar.",
+  wound_open: "no", wound_fluid: "yes", wound_fluid_type: ["clear", "bloody"], wound_redness: "no", sternum_click: "yes",
+  pain_worse: "no", pain_controlled: "yes", fever: "no", breathless: "no", chest_pain: "no", nausea: "no", meds_taken: "yes", weight_gain: "no",
+  has_device: "yes", has_internet: "yes", can_video: "yes", preference: "video",
+  photo_sent: "no", photo_missing_reason: "My phone has no camera.", other: "Itchy scar.",
 };
 
 describe("FHIR Questionnaire (one definition for all channels)", () => {
   const q = fhirQuestionnaire();
-  it("has the 911 banner, the report's 6 sections and every Table 9 item, with FR translations", () => {
+  it("has the 911 banner, the 5 V3.1 sections and every item, with FR translations", () => {
     expect(q.resourceType).toBe("Questionnaire");
-    expect(q.version).toBe("2.0.0");
+    expect(q.version).toBe("3.1.0");
     expect(q.item[0]).toMatchObject({ linkId: "emergency", type: "display" });
     const groups = q.item.slice(1) as Array<{ item: Array<{ linkId: string; type: string; text: string; _text: unknown; enableWhen?: unknown }> }>;
-    expect(groups).toHaveLength(6);
+    expect(groups).toHaveLength(5);
     const leaves = groups.flatMap((g) => g.item);
     expect(leaves.map((l) => l.linkId)).toEqual(ITEMS.map((i) => i.id));
     for (const l of leaves) {
       expect(l.text.length).toBeGreaterThan(3);
       expect(JSON.stringify(l._text)).toContain('"lang","valueCode":"fr-CA"');
     }
-    expect(leaves.find((l) => l.linkId === "pain_score")!.type).toBe("integer");
+    expect(leaves.find((l) => l.linkId === "photo_missing_reason")!.enableWhen).toEqual([{ question: "photo_sent", operator: "=", answerBoolean: false }]);
     expect(leaves.find((l) => l.linkId === "wound_fluid_type")!.enableWhen).toEqual([{ question: "wound_fluid", operator: "=", answerBoolean: true }]);
   });
 

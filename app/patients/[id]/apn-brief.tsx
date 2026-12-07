@@ -110,7 +110,6 @@ export function ApnBrief({ a, answers, t, lang }: { a: AssistantResult; answers:
           <ul className="brief-list compact">
             {a.chart.relevant_history.length > 0 && <li><strong>{t("as.history")}:</strong> {a.chart.relevant_history.join(" · ")}</li>}
             {a.chart.medications_of_note.length > 0 && <li><strong>{t("as.meds")}:</strong> {a.chart.medications_of_note.join(" · ")}</li>}
-            {typeof answers.pain_score === "number" && <li><strong>{cap(itemById("pain_score").short[lang])}:</strong> {formatAnswer(itemById("pain_score"), answers.pain_score, lang)}</li>}
           </ul>
           <p className="small muted">{t("br.contextNote")}</p>
         </div>

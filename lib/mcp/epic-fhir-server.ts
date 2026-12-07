@@ -51,7 +51,7 @@ export function createEpicFhirMcpServer(ctx: BridgeContext): McpServer {
 
   server.registerTool(
     "get_patient_summary",
-    { description: "Demographics of the patient under review (Epic Patient.Read) plus the pathway enrollment: procedure date, follow-up visit time, distance to UOHI.", annotations: ro },
+    { description: "Demographics of the patient under review (Epic Patient.Read), including the family doctor / NP (Patient.generalPractitioner), plus the pathway enrollment: procedure date, follow-up visit time, distance to UOHI.", annotations: ro },
     async () => {
       const r = await safe(() => ctx.fhir.read("Patient", pid));
       if (isToolText(r)) return r;
@@ -61,6 +61,8 @@ export function createEpicFhirMcpServer(ctx: BridgeContext): McpServer {
         name: patientName(r),
         age,
         sex: r.gender ?? null,
+        // V3.1 (CQ-5): no longer asked of the patient; null = not recorded in Epic.
+        family_doctor: ((r.generalPractitioner ?? []) as Array<{ display?: string }>).map((x) => x.display).filter(Boolean).join("; ") || null,
         pathway: {
           procedure: ctx.enrollment.procedure.code,
           procedure_date: ctx.procedureDate.slice(0, 10),

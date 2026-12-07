@@ -8,7 +8,7 @@ import { writeToEpic } from "@/lib/epic/writer";
 import { enrollmentOr404, requireClinician, sameOrigin } from "@/lib/guards";
 import type { AssistantResult } from "@/lib/agents/assistant";
 import { SETTINGS, type Setting } from "@/lib/pathway/suitability";
-import { latestEncounterId } from "@/lib/service";
+import { familyDoctor, latestEncounterId } from "@/lib/service";
 import { enrollmentState, getState, update } from "@/lib/store";
 
 
@@ -48,6 +48,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/patients/[id]/d
     answers: st.answers,
     answersSource: st.answersSource ?? null,
     photoSource: st.photo?.source ?? null,
+    photoFollowUp: st.photoFollowUp ? `${st.photoFollowUp.kind === "no_photo" ? "no photo" : "photo unclear after 3 attempts"} (${st.photoFollowUp.detail})` : null,
+    familyDoctor: await familyDoctor(g.value.fhir, e.value.fhirPatientId),
     assistant: a,
     labels: DICTS.en,
   });

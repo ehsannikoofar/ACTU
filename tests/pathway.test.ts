@@ -5,6 +5,8 @@ import {
   type Answers,
   ITEMS,
   answerFromAgent,
+  applyChecklist,
+  applyVideo,
   barrierItems,
   concernItems,
   concernLabel,
@@ -12,18 +14,19 @@ import {
   itemById,
   missingItems,
   nextMissing,
+  noConcernValue,
   normalizeAnswer,
+  sanitizeAnswers,
 } from "@/lib/pathway/questionnaire";
 import { computeSuitability, digitalReadiness, type PhotoFindings } from "@/lib/pathway/suitability";
 
-/** A complete Table 9 response with nothing concerning (readings and comment are optional). */
+/** A complete V3.1 short response with nothing concerning (the comment is optional). */
 const ALL_CLEAR: Answers = {
   wound_open: "no",
   wound_fluid: "no",
   wound_redness: "no",
   sternum_click: "no",
   photo_sent: "yes",
-  pain_score: 2,
   pain_worse: "no",
   pain_controlled: "yes",
   fever: "no",
@@ -31,11 +34,11 @@ const ALL_CLEAR: Answers = {
   chest_pain: "no",
   nausea: "no",
   meds_taken: "yes",
+  weight_gain: "no",
   has_device: "yes",
   has_internet: "yes",
   can_video: "yes",
   preference: "video",
-  family_doctor: "yes",
 };
 
 const CLEAN_PHOTO: PhotoFindings = {
@@ -51,43 +54,60 @@ const CLEAN_PHOTO: PhotoFindings = {
 const base = { answers: ALL_CLEAR, photo: CLEAN_PHOTO, closure: "absorbable" as const, orNoteFound: true, glycemia: null };
 
 describe("questionnaire (report Table 9)", () => {
-  it("reproduces every Table 9 item in the report's order", () => {
+  it("keeps every red-flag and CDS input of Table 9 in the V3.1 short version", () => {
     expect(ITEMS.map((i) => i.id)).toEqual([
-      "wound_open", "wound_fluid", "wound_fluid_type", "wound_redness", "sternum_click", "photo_sent",
-      "pain_score", "pain_worse", "pain_controlled",
-      "fever", "breathless", "chest_pain", "nausea", "meds_taken",
-      "has_device", "has_internet", "can_video", "preference", "family_doctor",
-      "temp_c", "bp_sys", "bp_dia", "heart_rate", "oxygen", "weight_kg", "weight_gain",
+      "wound_open", "wound_fluid", "wound_fluid_type", "wound_redness", "sternum_click",
+      "fever", "breathless", "chest_pain", "nausea", "pain_worse", "pain_controlled", "meds_taken", "weight_gain",
+      "has_device", "has_internet", "can_video", "preference",
+      "photo_sent", "photo_missing_reason",
       "other",
     ]);
     expect(itemById("wound_open").text.en).toBe("Is any part of your incision open, or are the edges pulling apart?");
     expect(itemById("chest_pain").text.en).toBe("Do you have chest pain or pressure that feels different from your incision pain?");
   });
 
-  it("readings and the comment are optional; the fluid type is asked only after a yes", () => {
+  it("the comment is optional; the fluid type is asked only after a yes; no photo needs a reason", () => {
     expect(isComplete(ALL_CLEAR)).toBe(true);
     expect(missingItems({ ...ALL_CLEAR, wound_fluid: "yes" })).toEqual(["wound_fluid_type"]);
     expect(isComplete({ ...ALL_CLEAR, wound_fluid: "yes", wound_fluid_type: ["cloudy", "smell"] })).toBe(true);
     expect(missingItems({ ...ALL_CLEAR, fever: undefined })).toEqual(["fever"]);
     expect(nextMissing({})?.id).toBe("wound_open");
+    expect(missingItems({ ...ALL_CLEAR, photo_sent: "no" })).toEqual(["photo_missing_reason"]);
+    expect(isComplete({ ...ALL_CLEAR, photo_sent: "no", photo_missing_reason: "No one to help me" })).toBe(true);
+    expect(missingItems({ ...ALL_CLEAR, weight_gain: undefined })).toEqual(["weight_gain"]);
   });
 
   it("concerns: a 'yes' to a symptom, or a 'no' to pain control / medicines", () => {
     expect(concernItems(ALL_CLEAR)).toEqual([]);
     expect(concernItems({ ...ALL_CLEAR, fever: "yes", wound_open: "yes", meds_taken: "no" })).toEqual(["wound_open", "fever", "meds_taken"]);
-    expect(concernLabel("meds_taken", "en")).toBe("not taking all medicines as prescribed");
+    expect(concernLabel("meds_taken", "en")).toBe("missed or stopped some medicines");
     expect(concernItems({ ...ALL_CLEAR, weight_gain: "yes" })).toEqual(["weight_gain"]);
     expect(barrierItems({ ...ALL_CLEAR, has_internet: "no" })).toEqual(["has_internet"]);
   });
 
-  it("numeric answers are shown, never turned into automatic flags (no thresholds in the report)", () => {
-    expect(concernItems({ ...ALL_CLEAR, pain_score: 9, temp_c: 39.2, heart_rate: 130 })).toEqual([]);
+  it("checklist screens: unticked means the reassuring answer; reversed items tick to 'no' (CQ-1)", () => {
+    expect(applyChecklist("symptoms", [])).toEqual({ fever: "no", breathless: "no", chest_pain: "no", nausea: "no", pain_worse: "no", pain_controlled: "yes", meds_taken: "yes" });
+    const a = applyChecklist("symptoms", ["fever", "meds_taken"]);
+    expect(a.fever).toBe("yes");
+    expect(a.meds_taken).toBe("no");
+    expect(concernItems({ ...ALL_CLEAR, ...a })).toEqual(["fever", "meds_taken"]);
+    expect(applyChecklist("wound", ["wound_fluid"])).toEqual({ wound_open: "no", wound_fluid: "yes", wound_redness: "no", sternum_click: "no" });
+    expect(noConcernValue("pain_controlled")).toBe("yes");
+    expect(noConcernValue("chest_pain")).toBe("no");
+  });
+
+  it("video screen: Yes → all three yes; No → only the named barriers (CQ-6)", () => {
+    expect(applyVideo(true)).toEqual({ has_device: "yes", has_internet: "yes", can_video: "yes" });
+    expect(applyVideo(false, ["has_internet"])).toEqual({ has_device: "yes", has_internet: "no", can_video: "yes" });
+    expect(barrierItems({ ...ALL_CLEAR, ...applyVideo(false, ["has_internet"]) })).toEqual(["has_internet"]);
+  });
+
+  it("answers saved by older versions are cleaned: removed items dropped, current ones kept", () => {
+    const old = { ...ALL_CLEAR, pain_score: 2, temp_c: 37.2, family_doctor: "yes" } as Record<string, unknown>;
+    expect(sanitizeAnswers(old)).toEqual(ALL_CLEAR);
   });
 
   it("validates answers from forms and agents", () => {
-    expect(normalizeAnswer(itemById("pain_score"), "7")).toBe(7);
-    expect(normalizeAnswer(itemById("pain_score"), 11)).toBeNull();
-    expect(normalizeAnswer(itemById("temp_c"), "37,85")).toBe(37.9);
     expect(normalizeAnswer(itemById("preference"), "teleport")).toBeNull();
     expect(answerFromAgent(itemById("wound_fluid_type"), "cloudy, smell")).toEqual(["cloudy", "smell"]);
     expect(answerFromAgent(itemById("fever"), "Yes")).toBe("yes");

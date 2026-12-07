@@ -154,6 +154,18 @@ export async function recordScreening(params: {
   audit({ actor: params.actor, action: "screening.recorded", enrollmentId: e.id, demoAt: at, detail: { source: params.source } });
 }
 
+/**
+ * V3.1 (CQ-5): the patient's family doctor / nurse practitioner from Epic (Patient.generalPractitioner),
+ * instead of asking the patient. Null when Epic has none recorded (the APN confirms at the visit).
+ */
+export async function familyDoctor(fhir: FhirSource | null, patientId: string): Promise<string | null> {
+  if (!fhir) return null;
+  const p = await fhir.read("Patient", patientId).catch(() => null);
+  const gp = (p?.generalPractitioner ?? []) as Array<{ display?: string; reference?: string }>;
+  const names = gp.map((x) => x.display?.trim()).filter((x): x is string => Boolean(x));
+  return names.length ? names.join("; ") : gp.length ? "recorded in Epic (name not shown)" : null;
+}
+
 /** Most recent encounter for the patient — Epic files clinical notes (DocumentReference.Create) to an encounter. */
 export async function latestEncounterId(fhir: FhirSource | null, patientId: string): Promise<string | undefined> {
   if (fhir?.kind !== "epic") return undefined;

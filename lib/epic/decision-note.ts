@@ -15,6 +15,10 @@ export interface DecisionNoteInput {
   answers: Answers | null;
   answersSource: "mychart" | "call" | "avatar" | null;
   photoSource: "mychart" | "call" | "avatar" | null;
+  /** V3.1: why the photo needs a nurse's follow-up (no photo, or the best of 3 unclear attempts). */
+  photoFollowUp?: string | null;
+  /** V3.1 (CQ-5): Patient.generalPractitioner from Epic, no longer asked of the patient. */
+  familyDoctor?: string | null;
   assistant: {
     suitability: Pick<SuitabilityResult, "score" | "components" | "flags" | "options" | "keyQuestions">;
     photo: { usable: boolean; description: string; findings: Record<PhotoFindingKey, { present: boolean; confidence: number }> } | null;
@@ -65,11 +69,10 @@ export function decisionNoteText(i: DecisionNoteInput): string {
     for (const sec of SECTIONS) {
       const items = ITEMS.filter((x) => x.section === sec && isEnabled(x, i.answers!));
       const answered = items.filter((x) => i.answers![x.id] !== undefined && i.answers![x.id] !== "");
-      if (sec === "readings" || sec === "other") {
-        if (!answered.length) continue;
-      }
+      const onlyAnswered = sec === "photo" || sec === "other";
+      if (onlyAnswered && !answered.length) continue;
       lines.push(SECTION_TITLES[sec].en);
-      for (const item of sec === "readings" || sec === "other" ? answered : items) {
+      for (const item of onlyAnswered ? answered : items) {
         const a = i.answers[item.id];
         const tag = a !== undefined && a === item.concernWhen ? "  [concern]" : a !== undefined && a === item.barrierWhen ? "  [barrier]" : "";
         lines.push(`  - ${item.text.en} ${a === undefined || a === "" ? "UNANSWERED" : formatAnswer(item, a, "en")}${tag}`);
@@ -77,7 +80,8 @@ export function decisionNoteText(i: DecisionNoteInput): string {
     }
   }
   lines.push("");
-  lines.push(`WOUND PHOTO: ${i.photoSource ? `received via ${SOURCE[i.photoSource]}` : "not received"}`);
+  lines.push(`WOUND PHOTO: ${i.photoSource ? `received via ${SOURCE[i.photoSource]}` : "not received"}${i.photoFollowUp ? ` — NURSE FOLLOW-UP: ${i.photoFollowUp}` : ""}`);
+  lines.push(`FAMILY DOCTOR / NP (from Epic): ${i.familyDoctor ?? "not recorded in Epic — confirm at visit"}`);
 
   const a = i.assistant;
   lines.push("");

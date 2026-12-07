@@ -135,13 +135,10 @@ export function summary(answers: Answers, lang: L): string {
     parts.push(lang === "fr" ? "Aucun problème signalé pour votre plaie ou votre état général" : "No problems with your wound or how you're feeling");
   }
   if (Array.isArray(answers.wound_fluid_type)) parts.push((lang === "fr" ? "le liquide est " : "the fluid looks ") + formatAnswer(itemById("wound_fluid_type"), answers.wound_fluid_type, lang).toLowerCase());
-  if (typeof answers.pain_score === "number") parts.push(lang === "fr" ? `une douleur à ${answers.pain_score} sur 10` : `pain at ${answers.pain_score} out of 10`);
   if (typeof answers.preference === "string")
     parts.push((lang === "fr" ? "vous préférez un suivi " : "you'd prefer a follow-up ") + formatAnswer(itemById("preference"), answers.preference, lang).toLowerCase());
   const barriers = barrierItems(answers);
   if (barriers.length) parts.push((lang === "fr" ? "sans " : "without ") + barriers.map((id) => itemById(id).short[lang]).join(", "));
-  const readings = ITEMS.filter((i) => i.section === "readings" && i.type !== "boolean" && typeof answers[i.id] === "number");
-  if (readings.length) parts.push(readings.map((i) => `${i.short[lang]} ${formatAnswer(i, answers[i.id], lang)}`).join(", "));
   if (answers.photo_sent === "yes") parts.push(lang === "fr" ? "et votre photo est bien reçue" : "and your photo came through");
   if (answers.photo_sent === "no") parts.push(lang === "fr" ? "et la photo n'était pas claire" : "and the photo wasn't clear");
   return lang === "fr" ? `Voici ce que j'ai noté. ${parts.join(", ")}. Est-ce que c'est exact?` : `Here's what I noted. ${parts.join(", ")}. Is that right?`;

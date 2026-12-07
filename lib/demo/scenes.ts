@@ -19,9 +19,9 @@ export type SceneId = "start" | "outreach-start" | "camila-mid" | "derrick" | "d
 
 const CLEAR: Answers = {
   wound_open: "no", wound_fluid: "no", wound_redness: "no", sternum_click: "no", photo_sent: "yes",
-  pain_score: 2, pain_worse: "no", pain_controlled: "yes",
-  fever: "no", breathless: "no", chest_pain: "no", nausea: "no", meds_taken: "yes",
-  has_device: "yes", has_internet: "yes", can_video: "yes", preference: "video", family_doctor: "yes",
+  pain_worse: "no", pain_controlled: "yes",
+  fever: "no", breathless: "no", chest_pain: "no", nausea: "no", meds_taken: "yes", weight_gain: "no",
+  has_device: "yes", has_internet: "yes", can_video: "yes", preference: "video",
 };
 
 /** Reset, then move the demo clock to V−72 h so the MyChart invitations exist. */
@@ -58,7 +58,7 @@ export function sceneCamilaMid(): string {
   ensureStarted();
   const e = COHORT[0];
   const draft: Answers = { ...CLEAR };
-  for (const k of ["can_video", "preference", "family_doctor", "photo_sent"] as const) delete draft[k];
+  for (const k of ["can_video", "preference", "photo_sent"] as const) delete draft[k];
   const at = now().toISOString();
   const first = e.sandboxName.split(" ")[0];
   const turns: AvatarSession["turns"] = [
@@ -123,7 +123,7 @@ export const sceneDerrick = () => seedScreening("enr-02", { ...CLEAR }, "wound-r
 
 /** Desiree: redness, cloudy smelly fluid and fever → concern → in-person ACTU. */
 export const sceneDesiree = () =>
-  seedScreening("enr-03", { ...CLEAR, wound_fluid: "yes", wound_fluid_type: ["cloudy", "smell"], wound_redness: "yes", fever: "yes", pain_score: 5, pain_worse: "yes", photo_sent: "yes" }, "wound-redness-drainage.jpg");
+  seedScreening("enr-03", { ...CLEAR, wound_fluid: "yes", wound_fluid_type: ["cloudy", "smell"], wound_redness: "yes", fever: "yes", pain_worse: "yes", photo_sent: "yes" }, "wound-redness-drainage.jpg");
 
 // ---------- Rehearsal backup (E4): save the whole demo state after a good run, restore it on the day ----------
 

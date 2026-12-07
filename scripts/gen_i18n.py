@@ -364,12 +364,13 @@ k("ci.photoHelp","Demo: choose a synthetic photo (no real patient images are use
 k("ci.suggested","Suggested for this demo patient: {name}.","Suggérée pour ce patient de démo : {name}.")
 k("ci.submit","Send to my care team","Envoyer à mon équipe de soins")
 k("ci.sent","Sent. Your care team will review your answers before your visit.","Envoyé. Votre équipe de soins examinera vos réponses avant votre visite.")
-k("ci.readings","Add home readings (optional)","Ajouter des mesures à domicile (facultatif)")
-k("ci.readingsHelp","Only if you have the devices. Leave blank otherwise.","Seulement si vous avez les appareils. Sinon, laissez vide.")
-k("ci.readingRange","Please check this number (expected {min}–{max}).","Veuillez vérifier ce nombre (attendu : {min} à {max}).")
-k("ci.progress","{done} of {total} answered","{done} sur {total} répondues")
+k("ci.noPhoto","I can't take a photo","Je ne peux pas prendre de photo")
+k("ci.noPhotoReason","Please tell us why, so a nurse can follow up with you:","Dites-nous pourquoi, pour qu'une infirmière puisse faire un suivi avec vous :")
+k("ci.optional","optional","facultatif")
+k("ci.answered","answered","répondu")
+k("ci.progress","{done} of {total} steps done","{done} étapes sur {total} terminées")
 k("ci.photoFirst","Your photo","Votre photo")
-k("ci.missing","Please answer all questions ({n} left).","Veuillez répondre à toutes les questions (il en reste {n}).")
+k("ci.missing","Please finish every step ({n} left).","Veuillez terminer toutes les étapes (il en reste {n}).")
 for key,en,fr in [("wound-blurry.jpg","Blurry, too dark (retake demo)","Floue, trop sombre (démo de reprise)"),("wound-healing.jpg","Healing well","Bonne guérison"),("wound-retention-sutures.jpg","Retention sutures in place","Sutures de rétention en place"),("wound-redness-drainage.jpg","Redness and drainage","Rougeur et écoulement"),("wound-gap.jpg","Gap in the incision","Écart dans l'incision"),("wound-protruding-wire.jpg","Protruding wire","Fil qui dépasse")]:
     k(f"photo.{key}",en,fr)
 

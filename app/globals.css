@@ -468,3 +468,8 @@ ol.agent-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-te
 
 .maya-start { font-size: 1.1rem; padding: 14px 22px; width: 100%; }
 .av-full section[aria-labelledby="av-start"] { max-width: 760px; margin: 6vh auto 0; text-align: left; }
+
+/* V3.1 short questionnaire: one checklist box per line, large tap targets */
+.opt-block { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; min-height: 44px; }
+.opt-block:has(input:checked) { border-color: var(--brand); background: var(--brand-tint); }
+.opt-block input { margin-top: 3px; width: 18px; height: 18px; flex: none; }

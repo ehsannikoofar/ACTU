@@ -1,5 +1,7 @@
-// ACTU pre-visit screening questionnaire — Table 9 of the final report ("Before your follow-up visit"),
-// reproduced item for item and in the report's order. V3 replaces the V1/V2 10-item version.
+// ACTU pre-visit screening questionnaire — V3.1 short version (docs/questionnaire-v3.1.md, approved
+// 2026-12-07: CQ-1…CQ-7). Built on the report's Table 9: every red-flag and recommendation item is kept
+// under its V3 id; patients see 5 short screens + the photo (GROUPS). Dropped: pain score and the optional
+// home readings (no rule used them); family doctor now comes from Epic (Patient.generalPractitioner).
 // One definition for every channel (MyChart form, nurse/agent call, Maya) and for the FHIR Questionnaire.
 // Pure and self-contained (no imports): safe on client and server and in command-line scripts.
 //
@@ -8,7 +10,7 @@
 // off by the ACTU team: the report lists the questions but does not define thresholds, so numeric
 // answers (pain score, readings) are shown to the APN and never turned into automatic flags.
 
-export type Section = "wound" | "pain" | "feeling" | "visit" | "readings" | "other";
+export type Section = "wound" | "feeling" | "visit" | "photo" | "other";
 export type ItemType = "boolean" | "scale" | "choice" | "multichoice" | "decimal" | "integer" | "text";
 export type Lang = "en" | "fr";
 export type Text = { en: string; fr: string };
@@ -19,27 +21,20 @@ export type ItemId =
   | "wound_fluid_type"
   | "wound_redness"
   | "sternum_click"
-  | "photo_sent"
-  | "pain_score"
-  | "pain_worse"
-  | "pain_controlled"
   | "fever"
   | "breathless"
   | "chest_pain"
   | "nausea"
+  | "pain_worse"
+  | "pain_controlled"
   | "meds_taken"
+  | "weight_gain"
   | "has_device"
   | "has_internet"
   | "can_video"
   | "preference"
-  | "family_doctor"
-  | "temp_c"
-  | "bp_sys"
-  | "bp_dia"
-  | "heart_rate"
-  | "oxygen"
-  | "weight_kg"
-  | "weight_gain"
+  | "photo_sent"
+  | "photo_missing_reason"
   | "other";
 
 export interface Option {
@@ -57,12 +52,12 @@ export interface Item {
   /** Label when the answer is the concerning one, for items where the concern is a "no". */
   concernShort?: Text;
   required: boolean;
-  /** A boolean answer that indicates a possible clinical concern for the APN. */
+  /** A boolean answer that indicates a possible clinical concern for the APN (a red-flag rule input). */
   concernWhen?: "yes" | "no";
   /** A boolean answer that indicates a digital-access barrier. */
   barrierWhen?: "no";
   /** Only asked when another item has this answer (e.g. fluid type only if fluid is leaking). */
-  enableWhen?: { item: ItemId; equals: "yes" };
+  enableWhen?: { item: ItemId; equals: "yes" | "no" };
   options?: Option[];
   min?: number;
   max?: number;
@@ -77,11 +72,10 @@ export const EMERGENCY_BANNER: Text = {
 };
 
 export const SECTION_TITLES: Record<Section, Text> = {
-  wound: { en: "1. Your wound", fr: "1. Votre plaie" },
-  pain: { en: "2. Your pain", fr: "2. Votre douleur" },
-  feeling: { en: "3. How you are feeling", fr: "3. Comment vous vous sentez" },
-  visit: { en: "4. Your visit and technology", fr: "4. Votre visite et la technologie" },
-  readings: { en: "5. Your readings (last 48 hours, if you have the devices)", fr: "5. Vos mesures (48 dernières heures, si vous avez les appareils)" },
+  wound: { en: "1. Your incision", fr: "1. Votre incision" },
+  feeling: { en: "2. How you are feeling", fr: "2. Comment vous vous sentez" },
+  visit: { en: "3. Your follow-up visit", fr: "3. Votre visite de suivi" },
+  photo: { en: "4. Photo of your incision", fr: "4. Photo de votre incision" },
   other: { en: "Anything else", fr: "Autre chose" },
 };
 
@@ -96,15 +90,18 @@ const yn = (id: ItemId, section: Section, en: string, fr: string, shortEn: strin
   ...extra,
 });
 
+// Every item keeps its V3 id, so the red-flag rules, the suitability index, the APN brief and the
+// decision note read exactly the same inputs. The wording here is the item's full question (FHIR text,
+// APN view); patients see the shorter grouped screens in GROUPS below.
 export const ITEMS: readonly Item[] = [
-  // 1. Your wound
+  // 1. Your incision
   yn("wound_open", "wound", "Is any part of your incision open, or are the edges pulling apart?", "Une partie de votre incision est-elle ouverte, ou les bords s'écartent-ils?", "incision open / edges pulling apart", "incision ouverte / bords qui s'écartent", { concernWhen: "yes", topics: ["wound_open"] }),
   yn("wound_fluid", "wound", "Is any fluid leaking from your incision?", "Du liquide s'écoule-t-il de votre incision?", "fluid leaking", "écoulement de liquide", { concernWhen: "yes", topics: ["wound_fluid"] }),
   {
     id: "wound_fluid_type",
     section: "wound",
     type: "multichoice",
-    text: { en: "If yes, what does it look like?", fr: "Si oui, à quoi ressemble-t-il?" },
+    text: { en: "What does the fluid look like?", fr: "À quoi ressemble le liquide?" },
     short: { en: "fluid type", fr: "type de liquide" },
     required: true,
     enableWhen: { item: "wound_fluid", equals: "yes" },
@@ -118,32 +115,18 @@ export const ITEMS: readonly Item[] = [
   },
   yn("wound_redness", "wound", "Is the skin around your incision getting redder, warmer, more swollen or hard?", "La peau autour de votre incision devient-elle plus rouge, plus chaude, plus enflée ou dure?", "redder, warmer, swollen or hard", "plus rouge, chaude, enflée ou dure", { concernWhen: "yes", topics: ["wound_redness"] }),
   yn("sternum_click", "wound", "Do you feel clicking, popping or movement in your breastbone when you cough or move?", "Sentez-vous des clics, des craquements ou un mouvement dans votre sternum quand vous toussez ou bougez?", "clicking / movement in breastbone", "clics / mouvement du sternum", { concernWhen: "yes", topics: ["sternum_click"] }),
-  yn("photo_sent", "wound", "Were you able to take and send a clear photo of your incision?", "Avez-vous pu prendre et envoyer une photo claire de votre incision?", "clear photo sent", "photo claire envoyée", { topics: ["photo"] }),
 
-  // 2. Your pain
-  {
-    id: "pain_score",
-    section: "pain",
-    type: "scale",
-    text: { en: "How bad is the pain at your incision today? (0 = none, 10 = worst)", fr: "À quel point la douleur à votre incision est-elle forte aujourd'hui? (0 = aucune, 10 = la pire)" },
-    short: { en: "incision pain today", fr: "douleur à l'incision aujourd'hui" },
-    required: true,
-    min: 0,
-    max: 10,
-    unit: "/10",
-    topics: ["pain"],
-  },
-  yn("pain_worse", "pain", "Is your pain getting worse instead of better?", "Votre douleur s'aggrave-t-elle au lieu de s'améliorer?", "pain getting worse", "douleur qui s'aggrave", { concernWhen: "yes", topics: ["pain"] }),
-  yn("pain_controlled", "pain", "Is your pain controlled by the medicine you were prescribed?", "Votre douleur est-elle soulagée par les médicaments prescrits?", "pain controlled by medicine", "douleur soulagée par les médicaments", { concernWhen: "no", concernShort: { en: "pain not controlled by medicine", fr: "douleur non soulagée par les médicaments" }, topics: ["pain"] }),
-
-  // 3. How you are feeling
+  // 2. How you are feeling
   yn("fever", "feeling", "Any fever, chills or night sweats?", "Avez-vous de la fièvre, des frissons ou des sueurs nocturnes?", "fever, chills or night sweats", "fièvre, frissons ou sueurs nocturnes", { concernWhen: "yes", topics: ["fever"] }),
   yn("breathless", "feeling", "Are you more short of breath than before, at rest or when lying flat?", "Êtes-vous plus essoufflé qu'avant, au repos ou en position couchée?", "more short of breath", "plus essoufflé", { concernWhen: "yes", topics: ["breathless"] }),
   yn("chest_pain", "feeling", "Do you have chest pain or pressure that feels different from your incision pain?", "Avez-vous une douleur ou une pression à la poitrine différente de la douleur de votre incision?", "chest pain different from incision", "douleur thoracique différente de l'incision", { concernWhen: "yes", topics: ["chest_pain"] }),
   yn("nausea", "feeling", "Do you have nausea or vomiting, or are you unable to eat or drink?", "Avez-vous des nausées ou des vomissements, ou êtes-vous incapable de manger ou de boire?", "nausea, vomiting or unable to eat/drink", "nausées, vomissements ou incapable de manger/boire", { concernWhen: "yes", topics: ["nausea"] }),
-  yn("meds_taken", "feeling", "Are you taking all your medicines as prescribed?", "Prenez-vous tous vos médicaments comme prescrit?", "taking medicines as prescribed", "prend ses médicaments comme prescrit", { concernWhen: "no", concernShort: { en: "not taking all medicines as prescribed", fr: "ne prend pas tous ses médicaments comme prescrit" }, topics: ["medications"] }),
+  yn("pain_worse", "feeling", "Is your incision pain getting worse instead of better?", "La douleur de votre incision s'aggrave-t-elle au lieu de s'améliorer?", "pain getting worse", "douleur qui s'aggrave", { concernWhen: "yes", topics: ["pain"] }),
+  yn("pain_controlled", "feeling", "Is your pain controlled by the medicine you were prescribed?", "Votre douleur est-elle soulagée par les médicaments prescrits?", "pain controlled by medicine", "douleur soulagée par les médicaments", { concernWhen: "no", concernShort: { en: "pain not controlled by medicine", fr: "douleur non soulagée par les médicaments" }, topics: ["pain"] }),
+  yn("meds_taken", "feeling", "Are you taking all your medicines as prescribed?", "Prenez-vous tous vos médicaments comme prescrit?", "taking medicines as prescribed", "prend ses médicaments comme prescrit", { concernWhen: "no", concernShort: { en: "missed or stopped some medicines", fr: "a manqué ou arrêté des médicaments" }, topics: ["medications"] }),
+  yn("weight_gain", "feeling", "Have you gained more than 1 kg in a day or 2 kg in a week?", "Avez-vous pris plus de 1 kg en une journée ou 2 kg en une semaine?", "gained >1 kg/day or >2 kg/week", "pris >1 kg/jour ou >2 kg/semaine", { concernWhen: "yes", topics: ["weight_gain"] }),
 
-  // 4. Your visit and technology
+  // 3. Your follow-up visit
   yn("has_device", "visit", "Do you have a smartphone, tablet or computer with a camera?", "Avez-vous un téléphone intelligent, une tablette ou un ordinateur avec une caméra?", "device with camera", "appareil avec caméra", { barrierWhen: "no", topics: [] }),
   yn("has_internet", "visit", "Do you have reliable internet at home?", "Avez-vous un accès Internet fiable à la maison?", "reliable internet", "Internet fiable", { barrierWhen: "no", topics: [] }),
   yn("can_video", "visit", "Can you send photos and join a video call, alone or with help from family?", "Pouvez-vous envoyer des photos et participer à un appel vidéo, seul ou avec l'aide de votre famille?", "can send photos / join video", "peut envoyer des photos / faire une vidéo", { barrierWhen: "no", topics: [] }),
@@ -151,7 +134,7 @@ export const ITEMS: readonly Item[] = [
     id: "preference",
     section: "visit",
     type: "choice",
-    text: { en: "How would you prefer to have this follow-up?", fr: "Comment préférez-vous faire ce suivi?" },
+    text: { en: "How would you like to have this follow-up?", fr: "Comment aimeriez-vous faire ce suivi?" },
     short: { en: "preferred follow-up", fr: "suivi préféré" },
     required: true,
     options: [
@@ -161,22 +144,134 @@ export const ITEMS: readonly Item[] = [
     ],
     topics: [],
   },
-  yn("family_doctor", "visit", "Do you have a family doctor or nurse practitioner?", "Avez-vous un médecin de famille ou une infirmière praticienne?", "has family doctor / NP", "a un médecin de famille / IP", { topics: ["sutures"] }),
 
-  // 5. Your readings (optional)
-  { id: "temp_c", section: "readings", type: "decimal", text: { en: "Highest temperature", fr: "Température la plus élevée" }, short: { en: "highest temperature", fr: "température maximale" }, required: false, unit: "°C", min: 30, max: 45, topics: ["reading_temperature"] },
-  { id: "bp_sys", section: "readings", type: "integer", text: { en: "Blood pressure (top number)", fr: "Pression artérielle (chiffre du haut)" }, short: { en: "BP systolic", fr: "PA systolique" }, required: false, unit: "mmHg", min: 50, max: 260, topics: [] },
-  { id: "bp_dia", section: "readings", type: "integer", text: { en: "Blood pressure (bottom number)", fr: "Pression artérielle (chiffre du bas)" }, short: { en: "BP diastolic", fr: "PA diastolique" }, required: false, unit: "mmHg", min: 30, max: 160, topics: [] },
-  { id: "heart_rate", section: "readings", type: "integer", text: { en: "Heart rate", fr: "Fréquence cardiaque" }, short: { en: "heart rate", fr: "fréquence cardiaque" }, required: false, unit: "bpm", min: 20, max: 250, topics: ["reading_heart_rate"] },
-  { id: "oxygen", section: "readings", type: "integer", text: { en: "Oxygen", fr: "Oxygène" }, short: { en: "oxygen saturation", fr: "saturation en oxygène" }, required: false, unit: "%", min: 50, max: 100, topics: [] },
-  { id: "weight_kg", section: "readings", type: "decimal", text: { en: "Weight today", fr: "Poids aujourd'hui" }, short: { en: "weight today", fr: "poids aujourd'hui" }, required: false, unit: "kg", min: 20, max: 300, topics: [] },
-  yn("weight_gain", "readings", "Gained more than 1 kg in a day or 2 kg in a week?", "Avez-vous pris plus de 1 kg en une journée ou 2 kg en une semaine?", "gained >1 kg/day or >2 kg/week", "pris >1 kg/jour ou >2 kg/semaine", { required: false, concernWhen: "yes", topics: ["weight_gain"] }),
+  // 4. Photo — answered by the photo step itself, never asked as a question (V3.1).
+  yn("photo_sent", "photo", "Was a clear photo of the incision received?", "Une photo claire de l'incision a-t-elle été reçue?", "clear photo received", "photo claire reçue", { topics: ["photo"] }),
+  {
+    id: "photo_missing_reason",
+    section: "photo",
+    type: "text",
+    text: { en: "Why couldn't a photo be taken?", fr: "Pourquoi la photo n'a-t-elle pas pu être prise?" },
+    short: { en: "reason no photo", fr: "raison sans photo" },
+    required: true,
+    enableWhen: { item: "photo_sent", equals: "no" },
+    topics: [],
+  },
 
-  // Free text
+  // Free text (optional; also Maya's closing question)
   { id: "other", section: "other", type: "text", text: { en: "Anything else you would like your care team to know?", fr: "Autre chose que vous aimeriez dire à votre équipe de soins?" }, short: { en: "patient comment", fr: "commentaire du patient" }, required: false, topics: [] },
 ];
 
-export const SECTIONS: Section[] = ["wound", "pain", "feeling", "visit", "readings", "other"];
+// ---------- V3.1 screens: shorter to answer, same data (docs/questionnaire-v3.1.md, approved) ----------
+
+export type GroupId = "wound" | "symptoms" | "weight" | "video" | "preference" | "photo" | "other";
+
+/** A checklist box. Ticked → `ticked`; left unticked (after an explicit choice on the screen) → the opposite (CQ-1). */
+export interface CheckOption {
+  item: ItemId;
+  label: Text;
+  ticked: "yes" | "no";
+}
+
+export interface Group {
+  id: GroupId;
+  kind: "checklist" | "boolean" | "choice" | "video" | "photo" | "text";
+  text: Text;
+  /** Data items this screen records. */
+  items: ItemId[];
+  options?: CheckOption[];
+  /** Follow-up items shown on the same screen when their condition is met (skip logic). */
+  followUps?: ItemId[];
+  /** "Video" screen: the question asked only when the answer is No (CQ-6). */
+  followText?: Text;
+  optional?: boolean;
+}
+
+export const NONE_OF_THESE: Text = { en: "None of these", fr: "Aucun de ces éléments" };
+
+export const GROUPS: readonly Group[] = [
+  {
+    id: "wound",
+    kind: "checklist",
+    text: { en: "Have you noticed any of these at your incision?", fr: "Avez-vous remarqué l'un de ces signes à votre incision?" },
+    items: ["wound_open", "wound_fluid", "wound_redness", "sternum_click", "wound_fluid_type"],
+    options: [
+      { item: "wound_open", ticked: "yes", label: { en: "An open area, or the edges pulling apart", fr: "Une partie ouverte, ou les bords qui s'écartent" } },
+      { item: "wound_fluid", ticked: "yes", label: { en: "Fluid leaking", fr: "Du liquide qui s'écoule" } },
+      { item: "wound_redness", ticked: "yes", label: { en: "Skin getting redder, warmer, more swollen or hard", fr: "La peau devient plus rouge, plus chaude, plus enflée ou dure" } },
+      { item: "sternum_click", ticked: "yes", label: { en: "Clicking, popping or movement in your breastbone", fr: "Des clics, des craquements ou un mouvement dans le sternum" } },
+    ],
+    followUps: ["wound_fluid_type"],
+  },
+  {
+    id: "symptoms",
+    kind: "checklist",
+    text: { en: "Since you got home, have you had any of these?", fr: "Depuis votre retour à la maison, avez-vous eu l'un de ces symptômes?" },
+    items: ["fever", "breathless", "chest_pain", "nausea", "pain_worse", "pain_controlled", "meds_taken"],
+    options: [
+      { item: "fever", ticked: "yes", label: { en: "Fever, chills or night sweats", fr: "Fièvre, frissons ou sueurs nocturnes" } },
+      { item: "breathless", ticked: "yes", label: { en: "More short of breath, at rest or lying flat", fr: "Plus essoufflé, au repos ou couché" } },
+      { item: "chest_pain", ticked: "yes", label: { en: "Chest pain or pressure that feels different from your incision pain", fr: "Douleur ou pression à la poitrine différente de la douleur de l'incision" } },
+      { item: "nausea", ticked: "yes", label: { en: "Nausea or vomiting, or can't eat or drink", fr: "Nausées ou vomissements, ou incapable de manger ou de boire" } },
+      { item: "pain_worse", ticked: "yes", label: { en: "Incision pain getting worse instead of better", fr: "Douleur de l'incision qui s'aggrave au lieu de s'améliorer" } },
+      { item: "pain_controlled", ticked: "no", label: { en: "Pain that your prescribed medicine doesn't control", fr: "Douleur que vos médicaments prescrits ne soulagent pas" } },
+      { item: "meds_taken", ticked: "no", label: { en: "Missed or stopped some of your medicines", fr: "Vous avez manqué ou arrêté certains médicaments" } },
+    ],
+  },
+  { id: "weight", kind: "boolean", text: { en: "Have you gained more than 1 kg in a day or 2 kg in a week?", fr: "Avez-vous pris plus de 1 kg en une journée ou 2 kg en une semaine?" }, items: ["weight_gain"] },
+  {
+    id: "video",
+    kind: "video",
+    text: { en: "Could you join a video call from home, on your own or with help from family?", fr: "Pourriez-vous participer à un appel vidéo de chez vous, seul ou avec l'aide de votre famille?" },
+    followText: { en: "What makes it hard?", fr: "Qu'est-ce qui rend cela difficile?" },
+    items: ["has_device", "has_internet", "can_video"],
+    options: [
+      { item: "has_device", ticked: "no", label: { en: "No smartphone, tablet or computer with a camera", fr: "Pas de téléphone intelligent, de tablette ou d'ordinateur avec caméra" } },
+      { item: "has_internet", ticked: "no", label: { en: "No reliable internet", fr: "Pas d'Internet fiable" } },
+      { item: "can_video", ticked: "no", label: { en: "Not comfortable with video calls or sending photos", fr: "Pas à l'aise avec les appels vidéo ou l'envoi de photos" } },
+    ],
+  },
+  { id: "preference", kind: "choice", text: { en: "How would you like to have this follow-up?", fr: "Comment aimeriez-vous faire ce suivi?" }, items: ["preference"] },
+  { id: "photo", kind: "photo", text: { en: "Photo of your incision", fr: "Photo de votre incision" }, items: ["photo_sent", "photo_missing_reason"] },
+  { id: "other", kind: "text", text: { en: "Anything else you'd like your care team to know?", fr: "Autre chose que vous aimeriez dire à votre équipe de soins?" }, items: ["other"], optional: true },
+];
+
+export const groupById = (id: GroupId): Group => GROUPS.find((g) => g.id === id) as Group;
+
+/**
+ * Answers for a checklist screen (CQ-1): every box gets a value. Ticked boxes take their `ticked` value,
+ * unticked boxes the opposite. Call only once the patient made an explicit choice (ticked something,
+ * or ticked "None of these"). Follow-up items are not touched.
+ */
+export function applyChecklist(groupId: GroupId, ticked: readonly ItemId[]): Answers {
+  const g = groupById(groupId);
+  const out: Answers = {};
+  for (const o of g.options ?? []) out[o.item] = ticked.includes(o.item) ? o.ticked : o.ticked === "yes" ? "no" : "yes";
+  return out;
+}
+
+/** Answers for the video screen (CQ-6): Yes → all three yes; No → the named barriers no, the rest yes. */
+export function applyVideo(canJoin: boolean, barriers: readonly ItemId[] = []): Answers {
+  const out: Answers = {};
+  for (const id of groupById("video").items) out[id] = canJoin || !barriers.includes(id) ? "yes" : "no";
+  return out;
+}
+
+/** The "nothing to report" value of an item on a checklist screen (used when the patient says "none of those"). */
+export function noConcernValue(id: ItemId): "yes" | "no" | null {
+  for (const g of GROUPS) {
+    const o = g.options?.find((x) => x.item === id);
+    if (o) return g.kind === "video" ? "yes" : o.ticked === "yes" ? "no" : "yes";
+  }
+  return null;
+}
+
+/** Which screen an item belongs to. */
+export function groupOf(id: ItemId): Group | undefined {
+  return GROUPS.find((g) => g.items.includes(id));
+}
+
+export const SECTIONS: Section[] = ["wound", "feeling", "visit", "photo", "other"];
 export const ITEM_IDS: ItemId[] = ITEMS.map((i) => i.id);
 export const itemById = (id: ItemId): Item => ITEMS.find((i) => i.id === id) as Item;
 
@@ -255,9 +350,9 @@ export function barrierItems(a: Answers): ItemId[] {
   return ITEMS.filter((i) => i.barrierWhen && a[i.id] === i.barrierWhen).map((i) => i.id);
 }
 
-/** The next unanswered, enabled required item in report order (used by conversational channels). */
+/** The next unanswered, enabled required item in questionnaire order (photo step excluded). */
 export function nextMissing(a: Answers): Item | undefined {
-  return ITEMS.find((i) => i.required && isEnabled(i, a) && !hasValue(i, a[i.id]));
+  return ITEMS.find((i) => i.required && isEnabled(i, a) && !hasValue(i, a[i.id]) && !PHOTO_ITEMS.includes(i.id));
 }
 
 /** Human-readable answer in one language (for read-backs, summaries and the decision note). */
@@ -284,20 +379,50 @@ export function answerFromAgent(item: Item, raw: string): AnswerValue | null {
   return normalizeAnswer(item, v);
 }
 
-/** One line per item for agent prompts: id, type, allowed values and when it is asked. */
-export function itemGuide(lang: Lang): string {
-  return ITEMS.map((i) => {
-    const values =
-      i.type === "boolean"
-        ? "yes|no"
-        : i.type === "scale"
-          ? `integer ${i.min}-${i.max}`
-          : i.options
-            ? i.options.map((o) => o.code).join("|") + (i.type === "multichoice" ? " (one or more, comma-separated)" : "")
-            : i.type === "text"
-              ? "free text"
-              : `number${i.unit ? ` in ${i.unit}` : ""}`;
-    const when = i.enableWhen ? ` — only if ${i.enableWhen.item}=yes` : "";
-    return `- ${i.id} [${values}]${i.required ? "" : " (optional)"}${when}: "${i.text[lang]}"`;
-  }).join("\n");
+/** Keep only answers to items in this version (older stored answers, e.g. the V3 pain score, are dropped). */
+export function sanitizeAnswers(a: Record<string, unknown> | null | undefined): Answers {
+  const out: Answers = {};
+  for (const item of ITEMS) {
+    const v = a?.[item.id];
+    if (v === undefined) continue;
+    const n = normalizeAnswer(item, v);
+    if (n !== null) out[item.id] = n;
+  }
+  return out;
+}
+
+/** Items answered by the photo step, never asked as questions in conversation. */
+export const PHOTO_ITEMS: readonly ItemId[] = ["photo_sent", "photo_missing_reason"];
+
+/** Required items still missing, outside the photo step (what a conversational channel still has to ask). */
+export function missingQuestions(a: Answers): ItemId[] {
+  return missingItems(a).filter((id) => !PHOTO_ITEMS.includes(id));
+}
+
+/** One line per screen for agent prompts: the screen's question, the items it records and their values. */
+export function itemGuide(lang: Lang, opts: { skip?: GroupId[] } = {}): string {
+  const values = (i: Item) =>
+    i.type === "boolean"
+      ? "yes|no"
+      : i.options
+        ? i.options.map((o) => o.code).join("|") + (i.type === "multichoice" ? " (one or more, comma-separated)" : "")
+        : "free text";
+  return GROUPS.filter((g) => g.kind !== "photo" && !opts.skip?.includes(g.id))
+    .map((g) => {
+      const lines = [`* Screen "${g.id}"${g.optional ? " (optional)" : ""}: "${g.text[lang]}"`];
+      if (g.kind === "checklist" || g.kind === "video") {
+        if (g.kind === "video") lines.push(`  If the patient says no, ask: "${g.followText![lang]}"`);
+        for (const o of g.options ?? []) {
+          const i = itemById(o.item);
+          lines.push(`  - ${o.item} [yes|no]: "${o.label[lang]}" → record ${o.item}=${o.ticked} if this applies, ${o.ticked === "yes" ? "no" : "yes"} if not (full question: "${i.text[lang]}")`);
+        }
+      }
+      for (const id of g.items.filter((x) => !g.options?.some((o) => o.item === x))) {
+        const i = itemById(id);
+        const when = i.enableWhen ? ` — only if ${i.enableWhen.item}=${i.enableWhen.equals}` : "";
+        lines.push(`  - ${id} [${values(i)}]${i.required ? "" : " (optional)"}${when}: "${i.text[lang]}"`);
+      }
+      return lines.join("\n");
+    })
+    .join("\n");
 }
