@@ -5,7 +5,7 @@
 // the patient ticked something or "None of these". The video question asks "what makes it hard?" only
 // after a No (CQ-6). The photo is required: a photo, or the reason there isn't one (item 5).
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   EMERGENCY_BANNER,
   GROUPS,
@@ -20,6 +20,7 @@ import {
   type GroupId,
   type ItemId,
 } from "@/lib/pathway/questionnaire";
+import { resizeImage } from "@/lib/image/resize";
 import { useI18n } from "../../i18n-client";
 
 type Check = { ticked: ItemId[]; none: boolean };
@@ -33,7 +34,10 @@ export function CheckinForm({ enrollmentId, photos, suggested }: { enrollmentId:
   const [weight, setWeight] = useState<"yes" | "no" | null>(null);
   const [video, setVideo] = useState<{ canJoin: boolean | null; barriers: ItemId[] }>({ canJoin: null, barriers: [] });
   const [preference, setPreference] = useState<string | null>(null);
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null); // a synthetic demo image
+  const [uploaded, setUploaded] = useState<string | null>(null); // an uploaded image (resized JPEG data URL)
+  const [uploadErr, setUploadErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [noPhoto, setNoPhoto] = useState(false);
   const [noPhotoReason, setNoPhotoReason] = useState("");
   const [other, setOther] = useState("");
@@ -52,14 +56,14 @@ export function CheckinForm({ enrollmentId, photos, suggested }: { enrollmentId:
     if (video.canJoin === true) Object.assign(a, applyVideo(true));
     if (video.canJoin === false && video.barriers.length) Object.assign(a, applyVideo(false, video.barriers));
     if (preference) a.preference = preference;
-    if (photo) a.photo_sent = "yes";
+    if (photo || uploaded) a.photo_sent = "yes";
     else if (noPhoto) {
       a.photo_sent = "no";
       if (noPhotoReason.trim()) a.photo_missing_reason = noPhotoReason.trim();
     }
     if (other.trim()) a.other = other.trim();
     return a;
-  }, [checks, fluidType, weight, video, preference, photo, noPhoto, noPhotoReason, other]);
+  }, [checks, fluidType, weight, video, preference, photo, uploaded, noPhoto, noPhotoReason, other]);
 
   const missing = missingItems(answers);
   const screens = GROUPS.filter((g) => !g.optional);
@@ -78,13 +82,27 @@ export function CheckinForm({ enrollmentId, photos, suggested }: { enrollmentId:
     const res = await fetch(`/api/patients/${enrollmentId}/questionnaire`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ answers, syntheticPhoto: photo }),
+      body: JSON.stringify({ answers, syntheticPhoto: uploaded ? null : photo, image: uploaded }),
     });
     const j = (await res.json()) as { error?: string };
     setBusy(false);
     if (!res.ok) return setMsg({ tone: "danger", text: j.error ?? `HTTP ${res.status}` });
     setMsg({ tone: "ok", text: t("ci.sent") });
     router.refresh();
+  }
+
+  async function onUpload(ev: React.ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file) return;
+    setUploadErr(null);
+    try {
+      setUploaded(await resizeImage(file)); // max 1600 px JPEG, so the upload stays small
+      setPhoto(null);
+      setNoPhoto(false);
+    } catch {
+      setUploadErr(t("ci.uploadFailed"));
+    }
   }
 
   function checklist(g: Group) {
@@ -175,19 +193,34 @@ export function CheckinForm({ enrollmentId, photos, suggested }: { enrollmentId:
     else if (g.kind === "photo")
       body = (
         <div className="stack" style={{ gap: 6 }}>
+          <div className="row" style={{ alignItems: "center", gap: 10 }}>
+            <button type="button" className="btn secondary small" onClick={() => fileRef.current?.click()}>
+              {uploaded ? t("ci.uploadAgain") : t("ci.upload")}
+            </button>
+            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/heic,image/heif,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={onUpload} />
+            {uploaded && (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={uploaded} alt={t("ci.uploadedAlt")} width={84} height={84} style={{ objectFit: "cover", borderRadius: 6, outline: "3px solid var(--brand)" }} />
+                <button type="button" className="btn ghost small" onClick={() => setUploaded(null)}>{t("ci.uploadRemove")}</button>
+              </>
+            )}
+          </div>
+          <p className="small muted">{t("ci.uploadNote")}</p>
+          {uploadErr && <p className="small" role="alert" style={{ color: "var(--danger)" }}>{uploadErr}</p>}
           <p className="small muted">{t("ci.photoHelp")}</p>
           <div className="row" role="radiogroup" aria-label={t("ci.photo")}>
             {photos.map((p) => (
               <label key={p} className="choice" style={{ padding: 4, margin: 0 }}>
-                <input type="radio" name="photo" value={p} checked={photo === p} onChange={() => { setPhoto(p); setNoPhoto(false); }} className="sr-only" />
+                <input type="radio" name="photo" value={p} checked={photo === p && !uploaded} onChange={() => { setPhoto(p); setUploaded(null); setNoPhoto(false); }} className="sr-only" />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/synthetic/${p}`} alt={t(`photo.${p}`)} width={84} height={84} style={{ objectFit: "cover", borderRadius: 6, outline: photo === p ? "3px solid var(--brand)" : "none" }} />
+                <img src={`/synthetic/${p}`} alt={t(`photo.${p}`)} width={84} height={84} style={{ objectFit: "cover", borderRadius: 6, outline: photo === p && !uploaded ? "3px solid var(--brand)" : "none" }} />
               </label>
             ))}
           </div>
           <p className="small muted">{t("ci.suggested", { name: t(`photo.${suggested}`) })}</p>
           <label className="opt opt-block">
-            <input type="checkbox" checked={noPhoto} onChange={(e) => { setNoPhoto(e.target.checked); if (e.target.checked) setPhoto(null); }} />
+            <input type="checkbox" checked={noPhoto} onChange={(e) => { setNoPhoto(e.target.checked); if (e.target.checked) { setPhoto(null); setUploaded(null); } }} />
             <span>{t("ci.noPhoto")}</span>
           </label>
           {noPhoto && (
