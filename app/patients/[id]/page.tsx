@@ -113,6 +113,11 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
             ) : (
               <p className="muted">{t("pr.noPhoto")}</p>
             )}
+            {st.photoFollowUp && (
+              <p className="notice warn small" role="status">
+                <strong>{t("pr.photoFollowUp")}:</strong> {st.photoFollowUp.detail}
+              </p>
+            )}
           </section>
 
           <section className="card" aria-labelledby="answers-h">
@@ -126,7 +131,24 @@ export default async function PatientReview(props: PageProps<"/patients/[id]">) 
                 )}
               </p>
             )}
-            {!st.answers ? (
+            {!st.answers && st.answersInProgress ? (
+              <>
+                <p className="notice small" role="status">{t("pr.inProgress")}</p>
+                <p className="small">
+                  {concernItems(st.answersInProgress.answers).map((id) => <span key={id} className="badge danger" style={{ margin: "0 6px 6px 0" }}>{concernLabel(id, lang)}</span>)}
+                </p>
+                <table className="data">
+                  <tbody>
+                    {ITEMS.filter((i) => st.answersInProgress!.answers[i.id] !== undefined).map((i) => (
+                      <tr key={i.id}>
+                        <th scope="row" style={{ textTransform: "none", fontSize: "0.92rem", color: "inherit", letterSpacing: 0 }}>{i.text[lang]}</th>
+                        <td style={{ width: 120 }}>{formatAnswer(i, st.answersInProgress!.answers[i.id], lang)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : !st.answers ? (
               <p className="muted">{t("pr.noAnswers")}</p>
             ) : (
               <>

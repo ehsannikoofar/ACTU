@@ -67,7 +67,7 @@ export interface AvatarLink {
 
 export interface AvatarTurn { role: "assistant" | "patient" | "system"; text: string; at: string; via: "text" | "video" }
 
-export type AvatarPhase = "collecting" | "photo" | "confirming" | "submitted" | "ended";
+export type AvatarPhase = "collecting" | "photo" | "photo_reason" | "closing" | "submitted" | "ended";
 
 /** Agent 3: one avatar conversation (shared by text and video modes). */
 export interface AvatarSession {
@@ -83,7 +83,11 @@ export interface AvatarSession {
   photoAttempts?: number;
   /** V3: index into the rotating acknowledgement phrases (keeps Maya from repeating itself). */
   ackIndex?: number;
-  turnsSinceComplete?: number;
+  /** V3.1: the spoken step Maya asked last, photo result, early wrap-up flag, every photo attempt. */
+  askedStep?: string | null;
+  photoOutcome?: "clear" | "unclear" | "none" | null;
+  earlyClose?: boolean;
+  photoTries?: { file: string; issues: number; at: string }[];
   greeted: boolean;
   createdAt: string;
   expiresAt: string;
@@ -118,6 +122,7 @@ const g = globalThis as unknown as { __actuState?: AppState };
  * home readings, family doctor). Drop them on load so every screen and agent sees only current items.
  */
 function migrate(s: AppState): AppState {
+  for (const a of Object.values(s.avatarSessions ?? {})) if ((a.phase as string) === "confirming") a.phase = "closing";
   for (const e of Object.values(s.enrollments ?? {})) {
     if (e.answers) e.answers = sanitizeAnswers(e.answers as Record<string, unknown>);
     if (e.answersInProgress) e.answersInProgress.answers = sanitizeAnswers(e.answersInProgress.answers as Record<string, unknown>);

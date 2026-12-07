@@ -7,6 +7,7 @@ import { getSession, validToken } from "@/lib/session";
 import { worklist } from "@/lib/service";
 import type { AssistantResult } from "@/lib/agents/assistant";
 import { StageBadge, flagText, isRedFlag } from "../components";
+import { concernItems, concernLabel } from "@/lib/pathway/questionnaire";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,10 @@ export default async function Worklist() {
               const a = r.state.assistant as AssistantResult | null;
               const red = a?.suitability.flags.filter(isRedFlag) ?? [];
               const gly = a?.suitability.flags.find((f) => f.kind === "glycemia");
+              const fu = r.state.photoFollowUp ?? null;
+              // A conversation that dropped or ran out of time: its answers so far, and any concern in them.
+              const partial = !r.state.answers && r.state.answersInProgress ? r.state.answersInProgress.answers : null;
+              const partialConcerns = partial ? concernItems(partial) : [];
               return (
                 <tr key={r.enrollment.id} className={r.apnAttention && r.awaitingDecision ? "attention" : undefined}>
                   <td>
@@ -88,8 +93,11 @@ export default async function Worklist() {
                   <td>
                     {red.map((f, i) => <div key={i}><span className="badge danger">{t("wl.redFlag")}</span> <span className="small">{flagText(f, t, lang)}</span></div>)}
                     {gly && <div><span className="badge warn">{t("wl.glycemia")}</span></div>}
+                    {partialConcerns.length > 0 && <div><span className="badge danger">{t("wl.partialConcern")}</span> <span className="small">{partialConcerns.map((id) => concernLabel(id, lang)).join(", ")}</span></div>}
+                    {partial && <div><span className="badge info">{t("wl.inProgress", { n: Object.keys(partial).length })}</span></div>}
+                    {fu && <div><span className="badge warn">{t(fu.kind === "no_photo" ? "wl.photoNoPhoto" : "wl.photoUnclear")}</span> <span className="small">{fu.detail}</span></div>}
                     {!a && r.status.stage === "completed" && <span className="badge info">{t("wl.readyForAssistant")}</span>}
-                    {a && red.length === 0 && !gly && <span className="small muted">{t("wl.noFlags")}</span>}
+                    {a && red.length === 0 && !gly && !fu && <span className="small muted">{t("wl.noFlags")}</span>}
                   </td>
                   <td>{r.score !== null ? <strong>{r.score}<span className="small muted">/100</span></strong> : <span className="muted">—</span>}</td>
                   <td>{r.state.decision ? <span className="badge ok">{t(`route.${r.state.decision.route}`)}</span> : r.awaitingDecision ? <span className="badge warn">{t("wl.awaitingApn")}</span> : <span className="muted">—</span>}</td>

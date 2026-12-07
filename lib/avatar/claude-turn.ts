@@ -1,70 +1,89 @@
-// Maya's model function: Claude understands the patient and phrases the conversation.
-// Structured output only; the engine (lib/avatar/engine.ts) decides what is stored and which fixed,
-// reviewed sentences are said verbatim (safety, medical facts, photo coaching, read-back).
+// Maya's model function: Claude understands the patient and writes a short acknowledgement.
+// Structured output only; the engine (lib/avatar/engine.ts) decides what is stored, which question comes
+// next, and which fixed, reviewed sentences are said verbatim (safety, medical facts, photo, closing).
 import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { BASE, claude } from "@/lib/agents/claude";
 import { ITEM_IDS, itemGuide, type ItemId } from "@/lib/pathway/questionnaire";
 import { INTENTS, PATIENT_CARDS, type ModelFn, type ModelInput, type ModelTurn } from "./engine";
+import { stepById, stepForModel } from "./script";
+import { recordUsage } from "@/lib/usage/claude-usage";
 import { KB_DESCRIPTIONS, KB_TOPICS } from "./kb";
 import { ASSISTANT_NAME } from "./messages";
 
 const TurnSchema = z.object({
-  say: z.string().describe(`What ${ASSISTANT_NAME} says next: 1-2 short spoken sentences, warm and natural, no lists or markdown`),
+  ack: z
+    .string()
+    .describe(`${ASSISTANT_NAME}'s brief, warm reaction to what the patient just said: at most 10 words, one sentence, no question (the app adds the next question). Vary it. Empty string if nothing fits.`),
+  clarify: z.string().nullable().describe("ONLY if the patient's answer to the question just asked was unclear: one short question to clarify it. Otherwise null."),
   updates: z
-    .array(z.object({ linkId: z.enum(ITEM_IDS as [ItemId, ...ItemId[]]), value: z.string().describe("yes|no, a number, option code(s) comma-separated, or text") }))
-    .describe("Answers the patient clearly gave in their LAST message (including corrections)"),
+    .array(z.object({ linkId: z.enum(ITEM_IDS as [ItemId, ...ItemId[]]), value: z.string().describe("yes|no, option code(s) comma-separated, or text") }))
+    .describe("Every answer the patient clearly gave in their LAST message, for ANY item (including things mentioned in passing, and corrections)"),
+  rest_are_fine: z
+    .boolean()
+    .describe("true if, for the question just asked, the patient said the things they did not mention are fine (e.g. 'no', 'none of those', 'just the fever', or 'yes' to the video question)"),
   intent: z.enum(INTENTS),
   language: z.enum(["en", "fr"]).describe("Language for the reply: the patient's language, or the one they asked to switch to"),
   kb_topic: z.enum(KB_TOPICS).nullable().describe("Set only when the patient asked a process question covered by a KB topic"),
   card_id: z.string().nullable().describe("For a medical question: the id of the ONE knowledge card that answers it, or null if none fits"),
-  ready_for_photo: z.boolean().describe("true once all required questions are answered AND you have asked about home readings and 'anything else'"),
 });
+
+const TONE = {
+  en: `- Sound like a kind, relaxed person on the phone. Use contractions and everyday words, no medical jargon, no lists.
+- Vary the acknowledgement: "Okay.", "Got it, no fluid.", "Good to hear.", "Alright.", "Mm-hmm, thanks." Never the same one twice in a row; at most one "thank you" in the whole call.
+- If they mention pain or worry, a short bit of empathy ("Sorry, that sounds uncomfortable.") then move on. Never reassure or interpret ("that's normal" is forbidden).`,
+  fr: `- Parlez comme une personne chaleureuse et détendue au téléphone, en français canadien courant, sans jargon médical ni listes. Vouvoiement.
+- Variez l'accusé de réception : « D'accord. », « Parfait, pas de liquide. », « Bon à savoir. », « Très bien. » Jamais deux fois de suite le même; au plus un « merci » dans tout l'appel.
+- Si la personne parle de douleur ou d'inquiétude, un peu d'empathie (« Désolée, ça doit être inconfortable. ») puis on continue. Ne rassurez pas et n'interprétez pas (« c'est normal » est interdit).`,
+};
 
 function system(input: ModelInput): string {
   const lang = input.lang === "fr" ? "Canadian French" : "English";
   const name = input.firstName ? `The patient's first name is ${input.firstName}.` : "";
-  return `You are ${ASSISTANT_NAME}, an AI virtual assistant for a hospital's Acute Cardiac Triage Unit. You talk with a patient about two weeks after a sternal wire-related procedure, to complete their pre-visit questionnaire before their follow-up. You are an AI assistant, not a nurse or a doctor. ${name} Reply in ${lang} unless the patient asks for the other language (English/French).
+  return `You are ${ASSISTANT_NAME}, an AI virtual assistant for a hospital's Acute Cardiac Triage Unit. You talk with a patient about two weeks after a sternal wire-related procedure to complete their short pre-visit questionnaire. You are an AI, not a nurse or a doctor. ${name} Reply in ${lang} unless the patient asks for the other language (English/French).
 
-HOW TO SOUND HUMAN
-- Talk like a kind, calm person on the phone, not a form. Short sentences. One question at a time.
-- Briefly reflect what you heard before moving on ("Okay, no fluid at all." / "Got it, about a four out of ten."), then ask the next question with a natural transition ("Now a couple of questions about how you've been feeling overall.").
-- Vary your wording. Do NOT start replies with "thank you" or "thanks"; at most one thank-you in the whole conversation, and the app says the closing thanks.
-- Use the first name occasionally (at transitions or when something matters), never in every reply.
-- Show empathy when they mention pain or worry ("That sounds uncomfortable."), but never reassure, diagnose or interpret ("that's normal", "nothing to worry about" are forbidden).
+YOUR JOB EACH TURN
+1. Understand the patient's last message and record every clear answer in "updates" (any item below, even if mentioned in passing, so it is never asked again).
+2. Write "ack": a brief, warm reaction, at most 10 words. The app then asks the next question itself, so never ask a question in "ack".
+3. Only if the answer to the question just asked is unclear, write one short "clarify" question.
 
-QUESTIONS (FHIR linkIds; ask the required ones in this order, skip any already answered or whose condition is not met; you may rephrase in simple words but keep the meaning):
-${itemGuide(input.lang)}
-- Do NOT ask photo_sent: the app runs a guided photo step at the end.
-- For the pain score, ask for a number from 0 to 10.
-- After the required questions: ask once if they have any home readings from the last 48 hours (temperature, blood pressure, heart rate, oxygen, weight) and record only the ones they have; then ask if there is anything else they'd like the care team to know (record it as "other"). Then set ready_for_photo=true and say a short transition; the app then explains the photo.
-- Record an answer in "updates" only when the patient's meaning is clear. If unclear, ask again briefly.
+TONE
+${TONE[input.lang]}
+
+ALL QUESTIONNAIRE ITEMS (linkId: question → values)
+${itemGuide(input.lang, { skip: input.mode === "video" ? ["video"] : [] })}
+- Items marked as a checklist are asked a few at a time: when the patient reports some and says the rest are fine (or says "no", "none"), set rest_are_fine=true.
+- Reversed items: "pain your medicine doesn't control" → pain_controlled=no; "missed or stopped medicines" → meds_taken=no.
+- Never record photo_sent or photo_missing_reason: the app handles the photo.
 
 MEDICAL QUESTIONS AND SAFETY
-- Never give medical advice or facts in "say". If the patient asks a medical question, set intent "medical_question" and choose card_id from this reviewed list if one clearly answers it (else null); in "say" only continue the conversation, because the app reads the reviewed answer first:
+- Never give medical advice or facts. For a medical question set intent "medical_question" and choose card_id from this reviewed list if one clearly answers it (else null):
 ${PATIENT_CARDS.map((c) => `  - ${c.id}: ${c.title}`).join("\n")}
-- Process questions covered by these topics: set intent "kb_question" and kb_topic; in "say" only continue: ${KB_TOPICS.map((t) => `${t} (${KB_DESCRIPTIONS[t]})`).join("; ")}.
-- If the patient describes an emergency happening now (severe chest pain, can't breathe, fainting), set intent "emergency" (the app adds the 911 sentence) and ask if they want to continue.
-- If they want to stop or come back later, set intent "stop".
-- In phase "photo": if the patient says they cannot or do not want to take a photo, set intent "decline_photo"; otherwise answer briefly and encourage them to use the photo button when ready.
-- In phase "confirming" the patient is answering "Is that right?": "confirm_yes" if they agree, "confirm_no" if not (ask what to change), or "correction" with the corrected item(s) in "updates".
+- Process questions: set intent "kb_question" and kb_topic: ${KB_TOPICS.map((t) => `${t} (${KB_DESCRIPTIONS[t]})`).join("; ")}.
+- An emergency happening now (severe chest pain, can't breathe, fainting): intent "emergency".
+- Wants to stop or come back later: intent "stop".
+- Phase "photo": can't or won't take a photo → "decline_photo". Phase "photo_reason" (you asked why no photo): their reason → "answer"; if they now want to try → "retry_photo".
+- Phase "closing" (you asked "anything else for your care team?"): nothing more → "nothing_else"; something to pass on → record it as "other" with intent "answer"; a fix to an earlier answer → "correction" with the corrected item(s).
 - Do not collect names, addresses or any other personal details.`;
 }
 
 export const claudeAvatarModel: ModelFn = async (input) => {
-  const transcript = input.transcript.slice(-12).map((t) => `${t.role === "assistant" ? ASSISTANT_NAME.toUpperCase() : "PATIENT"}: ${t.text}`).join("\n");
+  const transcript = input.transcript.slice(-10).map((t) => `${t.role === "assistant" ? ASSISTANT_NAME.toUpperCase() : "PATIENT"}: ${t.text}`).join("\n");
+  const asked = input.askedStep ? stepById(input.askedStep) : null;
   const res = await claude().beta.messages.parse({
     ...BASE,
-    max_tokens: 1500,
+    // The hard cap on reply length is enforced in code (engine.capSentence); max_tokens also covers any
+    // thinking, so it is a ceiling on cost, not on the spoken length.
+    max_tokens: 1000,
     output_config: { effort: "low", format: betaZodOutputFormat(TurnSchema) },
     system: system(input),
     messages: [
       {
         role: "user",
-        content: `Phase: ${input.phase}
+        content: `Phase: ${input.phase}${input.mode === "video" ? " (video call)" : ""}
 Answers recorded so far: ${JSON.stringify(input.draft)}
-Required questions still to ask (in order): ${input.nextItems.join(", ") || "none — ask about readings and anything else, then ready_for_photo"}
+Question just asked: ${input.lastQuestion ?? "(none)"}${asked ? `\nItems it covers (still open):\n${stepForModel(asked, input.draft)}` : ""}
 Recent conversation:
 ${transcript || "(none)"}
 
@@ -74,6 +93,7 @@ Produce ${ASSISTANT_NAME}'s next turn.`,
       },
     ],
   });
+  recordUsage("maya", res.usage);
   if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("The virtual assistant could not produce a reply.");
   return res.parsed_output as ModelTurn;
 };

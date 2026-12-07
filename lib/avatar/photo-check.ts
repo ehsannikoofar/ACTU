@@ -6,6 +6,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { BASE, claude } from "@/lib/agents/claude";
 import type { PhotoIssue } from "./messages";
+import { recordUsage } from "@/lib/usage/claude-usage";
 
 const ISSUES = ["blurry", "too_dark", "glare", "incision_cut_off", "too_far", "too_close", "not_incision"] as const satisfies readonly PhotoIssue[];
 
@@ -35,6 +36,7 @@ export async function checkPhotoQuality(img: { data: string; media: "image/png" 
       },
     ],
   });
+  recordUsage("maya-photo", res.usage);
   if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("The photo check could not run.");
   const p = res.parsed_output;
   return { usable: p.usable && !p.issues.includes("not_incision"), issues: p.issues };

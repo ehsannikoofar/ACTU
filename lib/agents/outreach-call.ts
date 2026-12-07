@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ITEM_IDS, itemGuide, type Answers, type ItemId } from "@/lib/pathway/questionnaire";
 import type { CallTurn } from "@/lib/store";
 import { BASE, claude } from "./claude";
+import { recordUsage } from "@/lib/usage/claude-usage";
 
 export const TurnSchema = z.object({
   say: z.string().describe("What the agent says next: at most 2 short sentences, plain language, in the call language"),
@@ -63,6 +64,7 @@ export async function nextTurn(lang: "en" | "fr", turns: CallTurn[], answers: An
       },
     ],
   });
+  recordUsage("outreach", res.usage);
   if (res.stop_reason === "refusal" || !res.parsed_output) {
     throw new Error("The call assistant could not produce a reply.");
   }

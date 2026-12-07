@@ -263,7 +263,10 @@ export function noConcernValue(id: ItemId): "yes" | "no" | null {
     const o = g.options?.find((x) => x.item === id);
     if (o) return g.kind === "video" ? "yes" : o.ticked === "yes" ? "no" : "yes";
   }
-  return null;
+  // A single yes/no question (e.g. weight gain): the opposite of the concern / barrier answer.
+  const i = ITEMS.find((x) => x.id === id);
+  const flag = i?.type === "boolean" ? (i.concernWhen ?? i.barrierWhen) : undefined;
+  return flag === "yes" ? "no" : flag === "no" ? "yes" : null;
 }
 
 /** Which screen an item belongs to. */

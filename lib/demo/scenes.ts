@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mintAvatarLink } from "@/lib/avatar/store";
 import { greeting } from "@/lib/avatar/messages";
+import { stepById, stepQuestion } from "@/lib/avatar/script";
 import { now, setNow as jumpTo } from "@/lib/clock";
 import { COHORT, visitAt } from "@/lib/demo/cohort";
 import type { Answers } from "@/lib/pathway/questionnaire";
@@ -51,24 +52,24 @@ function ensureStarted() {
 
 /**
  * Camila, mid-interview with Maya: wound, pain and "how you are feeling" already answered, so the live
- * segment is about 60 seconds (visit questions, readings, the guided photo, read-back). Returns a fresh
+ * segment is about 60 seconds (visit questions, the guided photo, the closing sequence). Returns a fresh
  * single-use link to open in the patient pane.
  */
 export function sceneCamilaMid(): string {
   ensureStarted();
   const e = COHORT[0];
   const draft: Answers = { ...CLEAR };
-  for (const k of ["can_video", "preference", "photo_sent"] as const) delete draft[k];
+  for (const k of ["has_device", "has_internet", "can_video", "preference", "photo_sent"] as const) delete draft[k];
   const at = now().toISOString();
   const first = e.sandboxName.split(" ")[0];
   const turns: AvatarSession["turns"] = [
     { role: "assistant", text: greeting("en", first), at, via: "text" },
     { role: "patient", text: "Sure, let's do it.", at, via: "text" },
-    { role: "assistant", text: "Great. First, is any part of your incision open, or are the edges pulling apart?", at, via: "text" },
-    { role: "patient", text: "No, it's closed.", at, via: "text" },
-    { role: "assistant", text: "Okay, nice and closed. … (wound, pain and how you're feeling: all answered)", at, via: "text" },
-    { role: "patient", text: "Pain is about a two now, much better than last week.", at, via: "text" },
-    { role: "assistant", text: "Got it, about a two and easing. Now a few quick questions about your visit. Can you send photos and join a video call, on your own or with help from family?", at, via: "text" },
+    { role: "assistant", text: stepQuestion(stepById("wound"), {}, "en"), at, via: "text" },
+    { role: "patient", text: "No, it's all closed and dry.", at, via: "text" },
+    { role: "assistant", text: "… (incision and how you're feeling: all answered)", at, via: "text" },
+    { role: "patient", text: "No weight gain, I check every morning.", at, via: "text" },
+    { role: "assistant", text: `Good to hear. ${stepQuestion(stepById("video"), draft, "en")}`, at, via: "text" },
   ];
   update((st) => {
     st.avatarSessions ??= {};
@@ -89,7 +90,7 @@ export function sceneCamilaMid(): string {
       video: null,
       ackIndex: 0,
       photoAttempts: 0,
-      turnsSinceComplete: 0,
+      askedStep: "video",
     };
   });
   return mintAvatarLink(e.id);

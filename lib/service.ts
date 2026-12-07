@@ -102,23 +102,24 @@ export async function worklist(): Promise<{ rows: WorklistRow[]; epicError: stri
   return { rows, epicError };
 }
 
-export function savePhotoFromSynthetic(enrollmentId: string, name: string): string {
+/** `stem` names the file (default: the enrollment id); Maya keeps every attempt as `<id>-try<n>`. */
+export function savePhotoFromSynthetic(enrollmentId: string, name: string, stem: string = enrollmentId): string {
   if (!(SYNTHETIC_PHOTOS as readonly string[]).includes(name)) throw new Error("unknown synthetic photo");
   fs.mkdirSync(PHOTO_DIR, { recursive: true });
-  const file = `${enrollmentId}.jpg`;
-  for (const old of [`${enrollmentId}.png`, `${enrollmentId}.jpg`]) fs.rmSync(path.join(PHOTO_DIR, old), { force: true });
+  const file = `${stem}.jpg`;
+  for (const old of [`${stem}.png`, `${stem}.jpg`]) fs.rmSync(path.join(PHOTO_DIR, old), { force: true });
   fs.copyFileSync(path.join(process.cwd(), "public", "synthetic", name), path.join(PHOTO_DIR, file));
   return file;
 }
 
-export function savePhotoFromDataUrl(enrollmentId: string, dataUrl: string): string {
+export function savePhotoFromDataUrl(enrollmentId: string, dataUrl: string, stem: string = enrollmentId): string {
   const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!m) throw new Error("invalid image");
   const buf = Buffer.from(m[2], "base64");
   if (buf.length > 6_000_000) throw new Error("image too large");
   fs.mkdirSync(PHOTO_DIR, { recursive: true });
-  const file = `${enrollmentId}.${m[1] === "jpeg" ? "jpg" : "png"}`;
-  for (const old of [`${enrollmentId}.png`, `${enrollmentId}.jpg`]) fs.rmSync(path.join(PHOTO_DIR, old), { force: true });
+  const file = `${stem}.${m[1] === "jpeg" ? "jpg" : "png"}`;
+  for (const old of [`${stem}.png`, `${stem}.jpg`]) fs.rmSync(path.join(PHOTO_DIR, old), { force: true });
   fs.writeFileSync(path.join(PHOTO_DIR, file), buf);
   return file;
 }

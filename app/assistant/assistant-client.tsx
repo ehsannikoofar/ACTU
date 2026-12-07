@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type Lang = "en" | "fr";
 interface View {
   lang: Lang;
-  phase: "collecting" | "photo" | "confirming" | "submitted" | "ended";
+  phase: "collecting" | "photo" | "photo_reason" | "closing" | "submitted" | "ended";
   answered: number;
   photoAttempts?: number;
   turns: { role: "assistant" | "patient" | "system"; text: string; via: "text" | "video" }[];
