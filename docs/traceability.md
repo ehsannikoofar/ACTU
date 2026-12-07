@@ -39,3 +39,26 @@ Rule and step IDs come from [`pathway-spec.md`](pathway-spec.md). PoC scope is i
 | Live captions, text mode, EN/FR switch at any time | Assistant page | `assistant-client.tsx`, `/api/avatar/*` | browser walkthrough |
 | Tavus custom LLM (Claude) via OpenAI-compatible SSE endpoint | — | `app/api/avatar/llm/chat/completions/route.ts`, `lib/avatar/openai-compat.ts` | `tests/agent3-llm-endpoint.test.ts`; live: needs tunnel |
 | Automatic fallback to text; minute logging | Assistant page; Demo controls | `assistant-client.tsx#fallback`, `lib/tavus/client.ts#logUsage` | manual (needs Tavus video) |
+
+## V3.1 (product feedback round 4)
+
+Details and root causes: [`v3.1-changelog.md`](v3.1-changelog.md).
+
+| Requirement | Screen | Code | Test |
+|---|---|---|---|
+| 1 · Short questionnaire, every item still stored under its own ID (CQ-1…7) | MyChart form | `lib/pathway/questionnaire.ts` (`GROUPS`, `applyChecklist`, `applyVideo`, `sanitizeAnswers`), `app/patient/[id]/checkin-form.tsx` | `tests/pathway.test.ts` |
+| 1 · Family doctor from Epic, not asked (CQ-5) | APN brief | `lib/service.ts#familyDoctor` | manual (needs Epic) |
+| 2 · Maya asks the same groups as the form; nothing re-asked | Maya | `lib/avatar/script.ts`, `lib/avatar/engine.ts#runTurn` | `agent3-engine`: script coverage, "no re-asking" |
+| 2 · About 3 minutes | Maya | same | `agent3-engine`: full conversations ≤ 180 s / 210 s (estimate) |
+| 3 · Closing: almost done → summary → anything else → goodbye → end | Maya | `engine.ts` (closing phase), `messages.ts#closingStart/summary/anythingElse/submitted` | `agent3-engine`: closing order in every full conversation |
+| 3 · Wrap-up with ≥ 60 s left (75 s) | Maya video | `app/api/avatar/video/wrapup/route.ts`, `service.ts#avatarWrapUp`, `lib/tavus/client.ts#sendEcho`, `assistant-client.tsx` | `agent3-engine`: early wrap-up; live: ⏳ |
+| 3 · End only after the goodbye is spoken | Maya video | `assistant-client.tsx#finishVideo` (`stopped_speaking`, 15 s fallback) | live: ⏳ |
+| 3 · LLM endpoint pre-flight before a call | Maya video | `app/api/avatar/video/start/route.ts`, `app/api/avatar/llm/health/route.ts` | manual |
+| 4 · 1–2 short sentences, capped in code (EN/FR) | Maya | `engine.ts#capSentence`, TONE block in `claude-turn.ts` | `agent3-engine`: caps, ≤ 2 sentences per turn |
+| 5 · Photo required, or a reason recorded and flagged; 3 attempts, best kept | Maya; Worklist badges | `engine.ts#applyPhotoCheck`, `service.ts#avatarPhoto/flagNoPhoto` | `agent3-engine`: declined photo, three unclear photos |
+| 5 · Red flags first, in every phase | Maya | `engine.ts` (emergency) | `agent3-engine`: emergency in every phase |
+| 6 · Link → patient → session → saved every turn → QR (avatar) → photo → worklist → CDS, any patient | Maya; Worklist; APN brief | `lib/avatar/store.ts`, `lib/avatar/service.ts`, `lib/service.ts#recordScreening/worklist`, `lib/agents/assistant.ts` | `tests/agent3-data-path.test.ts` (3 patients); `npm run acceptance:maya` (real Claude) ⏳ |
+| 6 · Overlapping turns never lose answers | — | `service.ts#withSessionLock` | `agent3-data-path`: session-lock race |
+| 6 · A save never fails silently | — | `lib/service.ts#saveAndVerify`, `lib/store.ts#savedEnrollment` | `agent3-data-path`: failed save audited and raised |
+| 6 · No hard-coded patients | Presenter | `lib/demo/scenes.ts` (`storyCast`, `sceneMayaFor`), `app/api/demo/route.ts` (`maya-link`) | grep check; browser walkthrough |
+| 7 · Claude tokens per agent, budget, amber 80 % / red 95 %, reset; Tavus minutes | Presenter hub | `lib/usage/claude-usage.ts`, `lib/usage/budget.ts`, `app/api/usage/route.ts`, `app/present/usage-meter.tsx` | `tests/usage-counter.test.ts` |

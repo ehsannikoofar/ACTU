@@ -1,6 +1,6 @@
 # Pre-visit questionnaire — V3.1 short version (proposal)
 
-> **Status: PROPOSAL for Checkpoint 1. Nothing in the app has changed.** The cuts and merges below affect what the clinical decision support (CDS) agent sees, so every decision needs clinical review. Items marked **❓CQ-n** are clinical questions I have not answered myself (see §5).
+> **Status: APPROVED and implemented in V3.1** (commit `2ade77d`). The answers to CQ-1 to CQ-7 and what the app does with each are in [`v3.1-changelog.md`](v3.1-changelog.md#item-1-short-questionnaire). In short: CQ-4 pain score **dropped**; CQ-3 weight gain asked as its own **yes/no**; CQ-6 Maya does **not** ask the video question during a video call. The text below is the original proposal, kept for the record.
 >
 > **Baseline:** V3 (`v3.0`), `lib/pathway/questionnaire.ts`. This is the report's Table 9, reproduced item for item: **27 items** (19 required, 7 optional, 1 conditional). The MyChart form, Agent 1's call and Maya all use it.
 

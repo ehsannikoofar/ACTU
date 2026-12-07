@@ -196,6 +196,25 @@ Then start as before with `npm run avatar` (the avatar is renamed to Maya automa
 
 **Backups for the day:** after a good rehearsal, click **💾 Save as backup**; on the day, **⏪ Restore backup** brings back that exact state. Record a rehearsal of the Maya call and save it as `public/demo/kory-backup.mp4` to get a **▶ Play backup video** button.
 
+## 5d. V3.1: product feedback round 4 (branch `v3.1`)
+
+What changed and why, with root causes: [`docs/v3.1-changelog.md`](docs/v3.1-changelog.md).
+
+| Area | V3.1 |
+|---|---|
+| Questionnaire | Short version: 6 screens with checklists, every item still stored separately (FHIR Questionnaire 3.1.0). Pain score and home readings removed; family doctor comes from Epic. |
+| Maya | Same short questionnaire, about 3 minutes, 1–2 short sentences per turn. A fixed closing sequence (almost done → summary → anything else → goodbye) before the call ends, started early when time runs short. A photo is required, or the reason is recorded and the patient flagged. |
+| Data path | Answers saved after every turn and read back; works for any patient; overlapping Tavus turns no longer lose answers. |
+| Presenter | Claude token counter (used / budget / left, by agent) and Tavus minutes on `/present`. |
+
+**New in `.env`:** `CLAUDE_TOKEN_BUDGET=2000000` (any number; it's this app's budget for the counter, not a billing limit).
+
+**Acceptance check with a real Claude key** (app running on port 3000):
+```bash
+npm run acceptance:maya
+```
+It runs Warren and two other sandbox patients through Maya in text mode, then checks each one's worklist record and CDS result. In Epic mode, pass a signed-in clinician cookie in `ACTU_CLINICIAN_COOKIE`.
+
 ## 6. What is real vs simulated
 
 | Capability | Status |
