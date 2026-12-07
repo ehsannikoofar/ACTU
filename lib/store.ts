@@ -87,6 +87,8 @@ export interface AvatarSession {
   askedStep?: string | null;
   photoOutcome?: "clear" | "unclear" | "none" | null;
   earlyClose?: boolean;
+  /** Set when an early (time-limit) wrap-up finished with questions still open: end the video, go on in text. */
+  wrapUpDone?: boolean;
   photoTries?: { file: string; issues: number; at: string }[];
   greeted: boolean;
   createdAt: string;

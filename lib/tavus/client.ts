@@ -61,6 +61,18 @@ export function createConversation(params: { sessionId: string; lang: "en" | "fr
   });
 }
 
+/**
+ * Make Maya say `text` now, from the server (Tavus "Send App Message" with a conversation.echo
+ * interaction, documented at docs.tavus.io › Interaction Events). A 200 means queued, not yet spoken.
+ * Used for the early wrap-up when the call's time limit is close (V3.1 item 3).
+ */
+export function sendEcho(conversationId: string, text: string): Promise<unknown> {
+  return tavus(`/conversations/${encodeURIComponent(conversationId)}/send-app-message`, {
+    method: "POST",
+    body: JSON.stringify({ message_type: "conversation", event_type: "conversation.echo", properties: { modality: "text", text, done: true } }),
+  });
+}
+
 export function endConversation(conversationId: string): Promise<unknown> {
   return tavus(`/conversations/${encodeURIComponent(conversationId)}/end`, { method: "POST" });
 }

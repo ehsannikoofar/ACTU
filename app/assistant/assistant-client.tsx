@@ -9,6 +9,7 @@ interface View {
   photoAttempts?: number;
   turns: { role: "assistant" | "patient" | "system"; text: string; via: "text" | "video" }[];
   video: { active: boolean } | null;
+  wrapUpDone?: boolean;
 }
 type Dict = Record<string, string>;
 
@@ -65,6 +66,10 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
   // Tavus plans cap each call (Free: 5 min). Show the time left and explain when the limit ends the call.
   const videoEndsRef = useRef<number | null>(null);
   const callSecondsRef = useRef<number>(300);
+  const wrapUpAtRef = useRef<number>(75); // seconds left when Maya starts the closing sequence
+  const wrapUpSentRef = useRef(false);
+  const endingRef = useRef(false); // goodbye said: end the call once Maya has finished speaking
+  const phaseRef = useRef<View["phase"]>("collecting");
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLDivElement>(null);
@@ -84,7 +89,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
     const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error((j as { error?: string }).error ?? `HTTP ${res.status}`);
-    return j as View & { submitted?: boolean; conversationUrl?: string; meetingToken?: string; conversationId?: string; maxSeconds?: number; userName?: string; reply?: string; view?: View };
+    return j as View & { submitted?: boolean; conversationUrl?: string; meetingToken?: string; conversationId?: string; maxSeconds?: number; wrapUpAtSeconds?: number; userName?: string; reply?: string; view?: View };
   }, []);
 
   async function start(lang: Lang) {
@@ -130,7 +135,7 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
     const f = frameRef.current;
     if (!f || !conversationIdRef.current) return;
     try {
-      f.sendAppMessage({ message_type: "conversation", event_type: "conversation.echo", conversation_id: conversationIdRef.current, properties: { text } }, "*");
+      f.sendAppMessage({ message_type: "conversation", event_type: "conversation.echo", conversation_id: conversationIdRef.current, properties: { modality: "text", text, done: true } }, "*");
     } catch {
       /* captions still show the reply */
     }
@@ -196,7 +201,12 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
       const r = await call("/api/avatar/video/start", { lang: view.lang });
       conversationIdRef.current = r.conversationId ?? null;
       callSecondsRef.current = r.maxSeconds ?? 300;
-      videoEndsRef.current = null;
+      wrapUpAtRef.current = r.wrapUpAtSeconds ?? 75;
+      wrapUpSentRef.current = false;
+      endingRef.current = false;
+      // Tavus counts the time limit from when the conversation is created (now), not from when the
+      // patient presses Join, so the countdown starts here.
+      videoEndsRef.current = Date.now() + callSecondsRef.current * 1000;
       setMode("video");
       const { default: Daily } = await import("@daily-co/daily-js");
       // The video area mounts only in video mode; wait until React has put it on the page.
@@ -227,12 +237,20 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
       frame.on("joined-meeting", () => {
         clearTimers();
         setNotice(null);
-        videoEndsRef.current = Date.now() + callSecondsRef.current * 1000;
+      });
+      // After the goodbye, end the call when Maya has finished saying it (Tavus "stopped speaking" event
+      // for the PAL; "replica" is the legacy role name).
+      frame.on("app-message", (e) => {
+        const d = ((e ?? {}) as { data?: { event_type?: string; properties?: { role?: string } } }).data;
+        if (endingRef.current && d?.event_type === "conversation.stopped_speaking" && (d.properties?.role === "pal" || d.properties?.role === "replica")) {
+          setTimeout(() => live() && void finishVideo(), 800);
+        }
       });
       frame.on("left-meeting", () => {
         clearTimers();
         const hitLimit = videoEndsRef.current !== null && Date.now() >= videoEndsRef.current - 15_000;
         videoEndsRef.current = null;
+        if (endingRef.current) return void finishVideo();
         void fallback(hitLimit ? "av.videoTimeLimit" : "av.videoEnded", "left");
       });
       frame.on("error", (e) => {
@@ -258,6 +276,13 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
     await fallback("av.videoStopped");
   }
 
+  /** The closing sequence is over (answers sent, or saved after an early wrap-up): end the video call. */
+  function finishVideo() {
+    if (!endingRef.current) return;
+    endingRef.current = false;
+    void fallback(phaseRef.current === "submitted" ? "av.videoDoneSubmitted" : "av.videoWrappedUp");
+  }
+
   // Live captions while in video: poll the shared server-side transcript.
   useEffect(() => {
     if (mode !== "video") return;
@@ -265,7 +290,12 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
       try {
         const v = await call("/api/avatar/state", undefined, "GET");
         setView(v);
-        if (v.phase === "submitted") void fallback("av.videoDoneSubmitted");
+        phaseRef.current = v.phase;
+        // Never cut Maya off: once the goodbye is said, wait for her to finish speaking (or 15 s at most).
+        if ((v.phase === "submitted" || v.wrapUpDone) && !endingRef.current) {
+          endingRef.current = true;
+          setTimeout(() => finishVideo(), 15_000);
+        }
       } catch {
         /* transient */
       }
@@ -282,7 +312,15 @@ export function AssistantClient({ initial, dicts, photos, videoAvailable, total,
     }
     const id = setInterval(() => {
       const end = videoEndsRef.current;
-      setSecondsLeft(end === null ? null : Math.max(0, Math.round((end - Date.now()) / 1000)));
+      const left = end === null ? null : Math.max(0, Math.round((end - Date.now()) / 1000));
+      setSecondsLeft(left);
+      // Time limit close: Maya starts the closing sequence with at least a minute left.
+      if (left !== null && left <= wrapUpAtRef.current && !wrapUpSentRef.current) {
+        wrapUpSentRef.current = true;
+        void call("/api/avatar/video/wrapup", {})
+          .then((r) => r?.view && setView(r.view))
+          .catch(() => undefined);
+      }
     }, 1000);
     return () => clearInterval(id);
   }, [mode]);

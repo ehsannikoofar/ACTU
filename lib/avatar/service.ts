@@ -125,6 +125,7 @@ export function avatarTurn(sessionId: string, patientText: string, via: "text" |
     });
     const session = updateSession(sessionId, (x) => {
       saveEngineState(x, r.state);
+      if (s0.earlyClose && !r.state.earlyClose && !r.submitted) x.wrapUpDone = true;
       x.turns.push({ role: "assistant", text: r.reply, at: now().toISOString(), via });
     });
     audit({
@@ -221,5 +222,6 @@ export function publicView(s: AvatarSession) {
     photoAttempts: s.photoAttempts ?? 0,
     turns: s.turns.filter((t) => t.role !== "system").slice(-60).map((t) => ({ role: t.role, text: t.text, via: t.via })),
     video: s.video ? { active: s.video.endedAt === null } : null,
+    wrapUpDone: s.wrapUpDone ?? false,
   };
 }
