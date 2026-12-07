@@ -15,7 +15,7 @@ import { type EngineState, type ModelFn, applyPhotoCheck, forceClosing, runTurn 
 import type { StepId } from "./script";
 import { greeting, resumeGreeting } from "./messages";
 import { checkPhotoQuality } from "./photo-check";
-import { updateSession } from "./store";
+import { avatarSessionById, updateSession } from "./store";
 
 /** First name of the synthetic sandbox test patient (public Epic test data; approved by the owner). */
 export function firstNameFor(enrollmentId: string): string | null {
@@ -108,8 +108,19 @@ export function ensureGreeting(s: AvatarSession, via: "text" | "video"): string 
   return text;
 }
 
-export function avatarTurn(sessionId: string, patientText: string, via: "text" | "video", model: ModelFn = claudeAvatarModel): Promise<{ reply: string; session: AvatarSession; submitted: boolean }> {
+export function avatarTurn(
+  sessionId: string,
+  patientText: string,
+  via: "text" | "video",
+  model: ModelFn = claudeAvatarModel,
+  opts: { requestKey?: string } = {},
+): Promise<{ reply: string; session: AvatarSession; submitted: boolean }> {
   return withSessionLock(sessionId, async () => {
+    // Tavus may send the same turn twice; checked inside the lock so a retry never records the turn twice.
+    const current = avatarSessionById(sessionId);
+    if (opts.requestKey && current && current.lastLlmRequestKey === opts.requestKey && current.lastReply) {
+      return { reply: current.lastReply, session: current, submitted: false };
+    }
     const text = patientText.trim().slice(0, 1500);
     const s0 = updateSession(sessionId, (x) => {
       x.turns.push({ role: "patient", text, at: now().toISOString(), via });
@@ -126,6 +137,10 @@ export function avatarTurn(sessionId: string, patientText: string, via: "text" |
     const session = updateSession(sessionId, (x) => {
       saveEngineState(x, r.state);
       if (s0.earlyClose && !r.state.earlyClose && !r.submitted) x.wrapUpDone = true;
+      if (opts.requestKey) {
+        x.lastLlmRequestKey = opts.requestKey;
+        x.lastReply = r.reply;
+      }
       x.turns.push({ role: "assistant", text: r.reply, at: now().toISOString(), via });
     });
     audit({

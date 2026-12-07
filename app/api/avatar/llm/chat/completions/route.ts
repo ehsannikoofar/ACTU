@@ -3,7 +3,7 @@ import { audit } from "@/lib/audit";
 import { config } from "@/lib/config";
 import { describeApiError } from "@/lib/agents/claude";
 import { avatarTurn } from "@/lib/avatar/service";
-import { avatarSessionById, updateSession } from "@/lib/avatar/store";
+import { avatarSessionById } from "@/lib/avatar/store";
 import { alreadySubmitted } from "@/lib/avatar/messages";
 import { type ChatMessage, bearerMatches, completionJson, extractSessionId, lastUserText, requestKey, sentences, sseChunk } from "@/lib/avatar/openai-compat";
 
@@ -31,14 +31,9 @@ export async function POST(req: Request) {
     if (s.phase === "submitted" || s.phase === "ended") return alreadySubmitted(s.lang);
     const text = lastUserText(messages);
     if (!text) return s.lang === "fr" ? "Je vous écoute." : "I'm listening.";
-    const key = requestKey(messages);
-    if (s.lastLlmRequestKey === key && s.lastReply) return s.lastReply; // same turn requested again
     try {
-      const r = await avatarTurn(s.id, text, "video");
-      updateSession(s.id, (x) => {
-        x.lastLlmRequestKey = key;
-        x.lastReply = r.reply;
-      });
+      // Same turn requested again → same reply (checked inside the session lock).
+      const r = await avatarTurn(s.id, text, "video", undefined, { requestKey: requestKey(messages) });
       return r.reply;
     } catch (e) {
       audit({ actor: { kind: "agent", name: "virtual-assistant" }, action: "avatar.llm_error", enrollmentId: s.enrollmentId, detail: { error: describeApiError(e).slice(0, 80) } });

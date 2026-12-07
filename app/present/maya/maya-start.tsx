@@ -12,7 +12,7 @@ export function MayaStart() {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await fetch("/api/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "scene", scene: "maya-warren" }) });
+      const r = await fetch("/api/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "scene", scene: "maya-no-portal" }) });
       const j = (await r.json().catch(() => ({}))) as { link?: string; error?: string };
       if (!r.ok || !j.link) throw new Error(j.error ?? `HTTP ${r.status}`);
       window.location.href = `${j.link}?full=1`;

@@ -39,11 +39,31 @@ function preparePane(frame: HTMLIFrameElement | null): boolean {
 }
 
 type StepId = 1 | 2 | 3 | 4 | 5;
+type CastMember = { id: string; name: string; days: number; km: number; procedure: string };
+type Cast = Record<"lead" | "sutures" | "redFlags" | "noPortal", CastMember | null>;
+
+/** Names and story details for the narration, from the cohort (never hard-coded). */
+function narrationVars(cast: Cast | null, t: (k: string) => string): Record<string, string> {
+  const fn = (m: CastMember | null | undefined) => m?.name.split(" ")[0] ?? "…";
+  return {
+    lead: fn(cast?.lead),
+    sutures: fn(cast?.sutures),
+    redFlags: fn(cast?.redFlags),
+    days: String(cast?.lead?.days ?? "…"),
+    km: String(cast?.lead?.km ?? "…"),
+    procedure: cast?.lead ? t(`proc.${cast.lead.procedure}`).toLowerCase() : "…",
+  };
+}
 
 export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
   const { t } = useI18n();
   const [step, setStep] = useState<StepId | null>(null);
-  const [left, setLeft] = useState<Pane>({ label: "Camila", src: "/patient/enr-01" });
+  // The story's lead patient comes from the server (first cohort patient with MyChart), never hard-coded.
+  const [lead, setLead] = useState<{ id: string; name: string } | null>(null);
+  const [cast, setCast] = useState<Cast | null>(null);
+  const first = (p: { name: string } | null | undefined) => p?.name.split(" ")[0] ?? "";
+  const phonePane = (p: { id: string; name: string } | null): Pane => (p ? { label: first(p), src: `/patient/${p.id}` } : { label: t("pv.patientSide"), src: "about:blank" });
+  const [left, setLeft] = useState<Pane>({ label: "", src: "about:blank" });
   const [right, setRight] = useState<Pane>({ label: t("pv.worklist"), src: "/worklist" });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -59,15 +79,17 @@ export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
     const r = await fetch("/api/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((j as { error?: string }).error ?? `HTTP ${r.status}`);
-    return j as { link?: string | null };
+    return j as { link?: string | null; patient?: { id: string; name: string } | null };
   }, []);
 
   // Refresh the APN pane when the demo state changes (the patient submits, Maya finishes, a decision…).
   useEffect(() => {
     const id = setInterval(async () => {
       try {
-        const j = (await (await fetch("/api/demo", { cache: "no-store" })).json()) as typeof info;
+        const j = (await (await fetch("/api/demo", { cache: "no-store" })).json()) as typeof info & { featured?: { id: string; name: string }; cast?: Cast };
         setInfo(j);
+        if (j.featured) setLead((cur) => cur ?? j.featured!);
+        if (j.cast) setCast(j.cast);
         if (lastV.current && j.v !== lastV.current && rightRef.current) {
           const running = rightRef.current.contentDocument?.querySelector(".steps .dot.run, form [disabled]");
           if (!running) rightRef.current.contentWindow?.location.reload();
@@ -93,14 +115,19 @@ export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
     }
   }
   const reload = (r: React.RefObject<HTMLIFrameElement | null>) => r.current?.contentWindow?.location.reload();
+  // Show the lead patient's phone as soon as the server tells us who it is.
+  useEffect(() => {
+    if (lead) setLeft((cur) => (cur.src === "about:blank" ? phonePane(lead) : cur));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lead]);
 
   /** The five steps of the 3-minute story. Each sets up both panes. */
   const STEPS: Record<StepId, { title: string; run: () => Promise<void> }> = {
-    1: { title: t("pv.s1"), run: async () => { await demo({ action: "scene", scene: "start" }); setLeft({ label: "Camila", src: "/patient/enr-01" }); setRight({ label: t("pv.worklist"), src: "/worklist" }); reload(leftRef); reload(rightRef); } },
-    2: { title: t("pv.s2"), run: async () => { const j = await demo({ action: "scene", scene: "camila-mid" }); if (j.link) setLeft({ label: "Camila · Maya", src: j.link }); setRight({ label: "Camila", src: "/patients/enr-01" }); } },
-    3: { title: t("pv.s3"), run: async () => { setRight({ label: "Camila", src: "/patients/enr-01" }); reload(rightRef); } },
-    4: { title: t("pv.s4"), run: async () => { setRight({ label: "Camila", src: "/patients/enr-01#decision-h" }); } },
-    5: { title: t("pv.s5"), run: async () => { await demo({ action: "scene", scene: "derrick" }); await demo({ action: "scene", scene: "desiree" }); setRight({ label: t("pv.worklist"), src: "/worklist" }); reload(rightRef); } },
+    1: { title: t("pv.s1"), run: async () => { const j = await demo({ action: "scene", scene: "start" }); if (j.patient) setLead(j.patient); setLeft(phonePane(j.patient ?? lead)); setRight({ label: t("pv.worklist"), src: "/worklist" }); reload(leftRef); reload(rightRef); } },
+    2: { title: t("pv.s2"), run: async () => { const j = await demo({ action: "scene", scene: "maya-mid" }); const p = j.patient ?? lead; if (j.link) setLeft({ label: `${first(p)} · Maya`, src: j.link }); if (p) setRight({ label: first(p), src: `/patients/${p.id}` }); } },
+    3: { title: t("pv.s3"), run: async () => { if (lead) setRight({ label: first(lead), src: `/patients/${lead.id}` }); reload(rightRef); } },
+    4: { title: t("pv.s4"), run: async () => { if (lead) setRight({ label: first(lead), src: `/patients/${lead.id}#decision-h` }); } },
+    5: { title: t("pv.s5"), run: async () => { await demo({ action: "scene", scene: "sutures" }); await demo({ action: "scene", scene: "red-flags" }); setRight({ label: t("pv.worklist"), src: "/worklist" }); reload(rightRef); } },
   };
   const go = (n: StepId) => act(async () => { await STEPS[n].run(); setStep(n); });
   const next: StepId | null = step === null ? 1 : step < 5 ? ((step + 1) as StepId) : null;
@@ -119,7 +146,7 @@ export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
           ))}
         </ol>
         <div className="present-say">
-          <p className="narration" aria-live="polite">{step === null ? t("pv.n0") : t(`pv.n${step}`)}</p>
+          <p className="narration" aria-live="polite">{t(step === null ? "pv.n0" : `pv.n${step}`, narrationVars(cast, t))}</p>
           {next !== null && (
             <button className="btn" disabled={busy} onClick={() => go(next)}>
               {step === null ? t("pv.begin") : t("pv.next", { title: STEPS[next].title })}
@@ -141,8 +168,8 @@ export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
             <div>
               <p className="small muted">{t("pv.contrasts")}</p>
               <div className="row">
-                <button className="btn small ghost" disabled={busy} onClick={() => act(async () => { await demo({ action: "scene", scene: "derrick" }); setRight({ label: "Derrick", src: "/patients/enr-02" }); })}>Derrick · {t("pv.sutures")}</button>
-                <button className="btn small ghost" disabled={busy} onClick={() => act(async () => { await demo({ action: "scene", scene: "desiree" }); setRight({ label: "Desiree", src: "/patients/enr-03" }); })}>Desiree · {t("pv.redFlags")}</button>
+                <button className="btn small ghost" disabled={busy} onClick={() => act(async () => { const j = await demo({ action: "scene", scene: "sutures" }); if (j.patient) setRight({ label: first(j.patient), src: `/patients/${j.patient.id}` }); })}>{t("pv.sutures")}</button>
+                <button className="btn small ghost" disabled={busy} onClick={() => act(async () => { const j = await demo({ action: "scene", scene: "red-flags" }); if (j.patient) setRight({ label: first(j.patient), src: `/patients/${j.patient.id}` }); })}>{t("pv.redFlags")}</button>
               </div>
             </div>
             <div>
@@ -171,7 +198,7 @@ export function PresentClient({ hasBackupVideo }: { hasBackupVideo: boolean }) {
             <div className="pane-blocked">
               <p>{t("pv.epicFull")}</p>
               <a className="btn" href="/api/auth/login/patient?returnTo=/present" target="_top">{t("ph.signIn")}</a>
-              <button className="btn ghost small" onClick={() => { setLeftBlocked(false); setLeft({ label: "Camila", src: "/patient/enr-01" }); }}>{t("pv.back")}</button>
+              <button className="btn ghost small" onClick={() => { setLeftBlocked(false); setLeft(phonePane(lead)); }}>{t("pv.back")}</button>
             </div>
           ) : (
             <iframe ref={leftRef} key={left.src} src={left.src} title={left.label} onLoad={() => setLeftBlocked(!preparePane(leftRef.current))} allow="camera; microphone; autoplay" />

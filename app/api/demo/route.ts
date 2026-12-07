@@ -6,7 +6,7 @@ import { requireClinician, sameOrigin } from "@/lib/guards";
 import { seedOrNote, syncOutreach } from "@/lib/service";
 import { checkMcpTools } from "@/lib/mcp/check";
 import { getState, resetState, update } from "@/lib/store";
-import { backupInfo, restoreBackup, saveBackup, sceneCamilaMid, sceneDerrick, sceneDesiree, sceneMayaWarren, sceneOutreachStart, sceneStart, stateVersion } from "@/lib/demo/scenes";
+import { type ScenePatient, backupInfo, featuredPatient, storyCast, restoreBackup, saveBackup, sceneMayaFor, sceneMayaMid, sceneOutreachStart, sceneRedFlags, sceneStart, sceneSutures, stateVersion } from "@/lib/demo/scenes";
 
 // Demo controls: fast-forward the clock, reset, file synthetic OR notes to the sandbox.
 export async function POST(req: Request) {
@@ -15,15 +15,26 @@ export async function POST(req: Request) {
   if (body.action === "scene") {
     const scene = String((body as { scene?: string }).scene ?? "");
     let link: string | null = null;
-    if (scene === "start") sceneStart();
-    else if (scene === "outreach-start") sceneOutreachStart();
-    else if (scene === "camila-mid") link = sceneCamilaMid();
-    else if (scene === "derrick") await sceneDerrick();
-    else if (scene === "desiree") await sceneDesiree();
-    else if (scene === "maya-warren") link = sceneMayaWarren();
+    let patient: ScenePatient | null = null;
+    if (scene === "start") {
+      sceneStart();
+      patient = featuredPatient();
+    } else if (scene === "outreach-start") sceneOutreachStart();
+    else if (scene === "maya-mid") ({ link, patient } = sceneMayaMid());
+    else if (scene === "sutures") patient = await sceneSutures();
+    else if (scene === "red-flags") patient = await sceneRedFlags();
+    else if (scene === "maya-no-portal") ({ link, patient } = sceneMayaFor());
     else return NextResponse.json({ error: "unknown scene" }, { status: 400 });
     audit({ actor: { kind: "system" }, action: "demo.scene", detail: { scene } });
-    return NextResponse.json({ ok: true, link });
+    return NextResponse.json({ ok: true, link, patient });
+  }
+  // A Maya link for ANY enrolled patient (demo and acceptance testing).
+  if (body.action === "maya-link") {
+    const id = String((body as { enrollmentId?: string }).enrollmentId ?? "");
+    if (!COHORT.some((e) => e.id === id)) return NextResponse.json({ error: "unknown patient" }, { status: 404 });
+    const { link, patient } = sceneMayaFor(id);
+    audit({ actor: { kind: "system" }, action: "demo.maya_link", enrollmentId: id });
+    return NextResponse.json({ ok: true, link, patient });
   }
   // Fast-forward the demo clock by N hours (Outreach page). The clock only moves forward.
   if (body.action === "advance" && typeof body.hours === "number" && body.hours > 0 && body.hours <= 96) {
@@ -83,5 +94,5 @@ export async function POST(req: Request) {
 
 // Presenter view: a version stamp that changes whenever the demo state is written, plus backup status.
 export async function GET() {
-  return NextResponse.json({ v: stateVersion(), backup: backupInfo(), shadowMode: Boolean(getState().demo.shadowMode), now: now().toISOString(), visit: visitAt(getState().demo.startedAt) });
+  return NextResponse.json({ v: stateVersion(), featured: featuredPatient(), cast: storyCast(), backup: backupInfo(), shadowMode: Boolean(getState().demo.shadowMode), now: now().toISOString(), visit: visitAt(getState().demo.startedAt) });
 }

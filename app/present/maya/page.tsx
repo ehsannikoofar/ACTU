@@ -20,7 +20,7 @@ export default async function MayaPage() {
         <AgentSprite kind="maya" size={88} label={t("pv2.a2")} />
         <div>
           <h1>{t("pv2.a2")}</h1>
-          <p className="lead">{t("pv2.a2lead")}</p>
+          <p className="lead">{t("pv2.a2lead", { name: e.sandboxName.split(" ")[0] })}</p>
         </div>
       </header>
       <div className="grid grid-2">

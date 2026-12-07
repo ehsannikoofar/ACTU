@@ -8,7 +8,7 @@ import { mintAvatarLink } from "@/lib/avatar/store";
 import { greeting } from "@/lib/avatar/messages";
 import { stepById, stepQuestion } from "@/lib/avatar/script";
 import { now, setNow as jumpTo } from "@/lib/clock";
-import { COHORT, visitAt } from "@/lib/demo/cohort";
+import { COHORT, type Enrollment, visitAt } from "@/lib/demo/cohort";
 import type { Answers } from "@/lib/pathway/questionnaire";
 import { recordScreening, savePhotoFromSynthetic, syncOutreach } from "@/lib/service";
 import { type AvatarSession, enrollmentState, getState, reloadState, resetState, update } from "@/lib/store";
@@ -16,7 +16,43 @@ import { type AvatarSession, enrollmentState, getState, reloadState, resetState,
 // Own copy of the data folder path (importing it from the store creates an import cycle at load time).
 const DATA_DIR = path.join(process.cwd(), "data");
 
-export type SceneId = "start" | "outreach-start" | "camila-mid" | "derrick" | "desiree" | "maya-warren";
+export type SceneId = "start" | "outreach-start" | "maya-mid" | "sutures" | "red-flags" | "maya-no-portal";
+
+/** A demo patient as the presenter page needs it: the enrollment id and the synthetic sandbox name. */
+export interface ScenePatient {
+  id: string;
+  name: string;
+  /** Synthetic story details for the presenter's narration. */
+  days: number;
+  km: number;
+  procedure: string;
+}
+
+// Scenes choose their patient from the cohort by what the scene needs (MyChart or not, the synthetic
+// photo that shows sutures or red flags), never by a fixed id or name (V3.1 item 6).
+function pick(pred: (e: Enrollment) => boolean, what: string): Enrollment {
+  const e = COHORT.find(pred);
+  if (!e) throw new Error(`No demo patient fits this scene (${what}).`);
+  return e;
+}
+const asScene = (e: Enrollment): ScenePatient => ({ id: e.id, name: e.sandboxName, days: e.procedure.offsetDaysBeforeVisit, km: e.distanceKm, procedure: e.procedure.code });
+
+/** The story's lead patient: the first one with a MyChart account. */
+export const featuredPatient = (): ScenePatient => asScene(pick((e) => e.mychartUser !== null, "has MyChart"));
+
+/** Who plays each part of the presenter's story (derived from the cohort, for the narration). */
+export function storyCast(): Record<"lead" | "sutures" | "redFlags" | "noPortal", ScenePatient | null> {
+  const opt = (f: (e: Enrollment) => boolean) => {
+    const e = COHORT.find(f);
+    return e ? asScene(e) : null;
+  };
+  return {
+    lead: opt((e) => e.mychartUser !== null),
+    sutures: opt((e) => e.suggestedPhoto === "wound-retention-sutures.jpg"),
+    redFlags: opt((e) => e.suggestedPhoto === "wound-redness-drainage.jpg"),
+    noPortal: opt((e) => e.mychartUser === null),
+  };
+}
 
 const CLEAR: Answers = {
   wound_open: "no", wound_fluid: "no", wound_redness: "no", sternum_click: "no", photo_sent: "yes",
@@ -51,13 +87,13 @@ function ensureStarted() {
 }
 
 /**
- * Camila, mid-interview with Maya: wound, pain and "how you are feeling" already answered, so the live
+ * The lead patient, mid-interview with Maya: incision and "how you are feeling" already answered, so the live
  * segment is about 60 seconds (visit questions, the guided photo, the closing sequence). Returns a fresh
  * single-use link to open in the patient pane.
  */
-export function sceneCamilaMid(): string {
+export function sceneMayaMid(): { link: string; patient: ScenePatient } {
   ensureStarted();
-  const e = COHORT[0];
+  const e = pick((x) => x.mychartUser !== null, "has MyChart");
   const draft: Answers = { ...CLEAR };
   for (const k of ["has_device", "has_internet", "can_video", "preference", "photo_sent"] as const) delete draft[k];
   const at = now().toISOString();
@@ -93,20 +129,21 @@ export function sceneCamilaMid(): string {
       askedStep: "video",
     };
   });
-  return mintAvatarLink(e.id);
+  return { link: mintAvatarLink(e.id), patient: asScene(e) };
 }
 
 /**
- * Maya calls Warren, the patient without MyChart (Agent 1's V−24 h call, made by the avatar):
- * closes any earlier conversation of his and returns a fresh single-use link for the full-screen call.
+ * Maya calls a patient (by default the one without MyChart: Agent 1's V−24 h call, made by the avatar):
+ * closes any earlier unfinished conversation of theirs and returns a fresh single-use link.
+ * Works for ANY enrolled patient (V3.1 item 6).
  */
-export function sceneMayaWarren(): string {
+export function sceneMayaFor(enrollmentId?: string): { link: string; patient: ScenePatient } {
   ensureStarted();
-  const e = COHORT.find((x) => x.mychartUser === null) ?? COHORT[COHORT.length - 1];
+  const e = enrollmentId ? pick((x) => x.id === enrollmentId, "unknown patient") : pick((x) => x.mychartUser === null, "no MyChart");
   update((st) => {
     for (const s of Object.values(st.avatarSessions ?? {})) if (s.enrollmentId === e.id && s.phase !== "submitted") s.phase = "ended";
   });
-  return mintAvatarLink(e.id);
+  return { link: mintAvatarLink(e.id), patient: asScene(e) };
 }
 
 /** A completed screening for one demo patient (as if they had used the MyChart form). */
@@ -119,12 +156,19 @@ async function seedScreening(enrollmentId: string, answers: Answers, photo: stri
   await recordScreening({ enrollmentId, answers, source: "mychart", actor: { kind: "patient", enrollmentId } });
 }
 
-/** Derrick: well, but has retention sutures (OR note) → suture removal closer to home. */
-export const sceneDerrick = () => seedScreening("enr-02", { ...CLEAR }, "wound-retention-sutures.jpg");
+/** Contrast 1: well, but has retention sutures (OR note + photo) → suture removal closer to home. */
+export async function sceneSutures(): Promise<ScenePatient> {
+  const e = pick((x) => x.suggestedPhoto === "wound-retention-sutures.jpg", "sutures photo");
+  await seedScreening(e.id, { ...CLEAR }, e.suggestedPhoto);
+  return asScene(e);
+}
 
-/** Desiree: redness, cloudy smelly fluid and fever → concern → in-person ACTU. */
-export const sceneDesiree = () =>
-  seedScreening("enr-03", { ...CLEAR, wound_fluid: "yes", wound_fluid_type: ["cloudy", "smell"], wound_redness: "yes", fever: "yes", pain_worse: "yes", photo_sent: "yes" }, "wound-redness-drainage.jpg");
+/** Contrast 2: redness, cloudy smelly fluid and fever → concern → in-person ACTU. */
+export async function sceneRedFlags(): Promise<ScenePatient> {
+  const e = pick((x) => x.suggestedPhoto === "wound-redness-drainage.jpg", "red-flag photo");
+  await seedScreening(e.id, { ...CLEAR, wound_fluid: "yes", wound_fluid_type: ["cloudy", "smell"], wound_redness: "yes", fever: "yes", pain_worse: "yes", photo_sent: "yes" }, e.suggestedPhoto);
+  return asScene(e);
+}
 
 // ---------- Rehearsal backup (E4): save the whole demo state after a good run, restore it on the day ----------
 
