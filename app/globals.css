@@ -424,7 +424,9 @@ details.side-fold > summary h2 { margin: 0; }
 .status-body { flex: 1; min-width: 0; }
 .status-tile.has-tokens { position: relative; cursor: help; }
 .status-tile.has-tokens:focus-visible { outline: 3px solid var(--focus, #0b5fff); outline-offset: 2px; }
-.token-line { margin-top: 6px; }
+.credit-line { margin: 6px 0 0; font-weight: 700; }
+.credit-line.is-out { color: var(--danger); }
+.token-line { margin-top: 4px; }
 .token-line.is-amber strong { color: var(--warn); }
 .token-line.is-red strong { color: var(--danger); }
 .usage-bar { height: 6px; margin-top: 4px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
