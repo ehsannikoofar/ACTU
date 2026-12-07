@@ -162,6 +162,19 @@ export function update<T>(fn: (s: AppState) => T): T {
   return result;
 }
 
+/**
+ * Read one enrollment straight from data/state.json (not the in-memory copy), so a caller can check a
+ * save really reached disk (V3.1 item 6: a save must never fail silently). Null if the file can't be read.
+ */
+export function savedEnrollment(id: string): EnrollmentState | null {
+  try {
+    const disk = JSON.parse(fs.readFileSync(FILE, "utf8")) as AppState;
+    return disk.enrollments?.[id] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Forget the in-memory state so the next read loads data/state.json again (used by backup restore). */
 export function reloadState(): void {
   g.__actuState = undefined;

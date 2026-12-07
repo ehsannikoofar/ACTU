@@ -16,7 +16,7 @@ import type { AssistantResult } from "@/lib/agents/assistant";
 import { type OutreachStatus, outreachStatus, worklistPriority } from "@/lib/pathway/outreach";
 import { type Answers, ITEMS } from "@/lib/pathway/questionnaire";
 import { type Session, getSession, validToken } from "@/lib/session";
-import { type EnrollmentState, PHOTO_DIR, enrollmentState, getState, update } from "@/lib/store";
+import { type EnrollmentState, PHOTO_DIR, enrollmentState, getState, savedEnrollment, update } from "@/lib/store";
 
 export function clinicianFhir(s: Session | null): FhirSource | null {
   return fhirSource(validToken(s?.clinician) ? s!.clinician : null);
@@ -124,6 +124,38 @@ export function savePhotoFromDataUrl(enrollmentId: string, dataUrl: string, stem
   return file;
 }
 
+/** A patient's answers could not be written to the local store (or did not read back). */
+export class SaveError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SaveError";
+  }
+}
+
+/**
+ * Apply a change to one enrollment, write it, then read it back from disk and check it (V3.1 item 6:
+ * the local store is the source of truth, so a save must never fail silently). A failed write or a
+ * read-back that doesn't match is audited (IDs only, no answers) and thrown, so the caller tells the
+ * patient instead of carrying on as if it worked.
+ */
+export function saveAndVerify(enrollmentId: string, what: string, change: () => void, check: (disk: EnrollmentState) => boolean): void {
+  let ok = false;
+  let reason = "read-back mismatch";
+  try {
+    update(change);
+    const disk = savedEnrollment(enrollmentId);
+    ok = disk !== null && check(disk);
+    if (disk === null) reason = "state file unreadable";
+  } catch (err) {
+    reason = err instanceof Error ? err.name : "write failed";
+  }
+  if (!ok) {
+    audit({ actor: { kind: "system" }, action: "store.save_failed", enrollmentId, detail: { what, reason } });
+    console.error(`[store] ${what} save failed for ${enrollmentId}: ${reason}`); // IDs only, no answers
+    throw new SaveError(`Your answers could not be saved (${what}). Please try again or call the ACTU.`);
+  }
+}
+
 /**
  * Record completed screening answers (from the MyChart-style form or the agent call).
  * Kept in the app until the APN decides; they are then filed to Epic inside the decision note
@@ -136,9 +168,10 @@ export async function recordScreening(params: {
   source: "mychart" | "call" | "avatar";
   actor: Actor;
 }): Promise<void> {
-  const e = enrollmentById(params.enrollmentId)!;
+  const e = enrollmentById(params.enrollmentId);
+  if (!e) throw new SaveError(`Unknown enrollment ${params.enrollmentId}`);
   const at = now().toISOString();
-  update(() => {
+  saveAndVerify(e.id, "screening", () => {
     const st = enrollmentState(e.id);
     st.answers = params.answers;
     st.answersSource = params.source;
@@ -151,7 +184,7 @@ export async function recordScreening(params: {
     });
     st.assistant = null; // new evidence → assistant must re-run
     st.events.push({ type: params.source === "call" ? "call_completed" : "questionnaire_submitted", at, channel: params.source });
-  });
+  }, (disk) => disk.answersSource === params.source && (disk.questionnaireResponse as { authored?: string } | null | undefined)?.authored === at && JSON.stringify(disk.answers) === JSON.stringify(params.answers));
   audit({ actor: params.actor, action: "screening.recorded", enrollmentId: e.id, demoAt: at, detail: { source: params.source } });
 }
 

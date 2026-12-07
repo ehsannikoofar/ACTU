@@ -8,7 +8,7 @@ import { now } from "@/lib/clock";
 import { config } from "@/lib/config";
 import type { Answers } from "@/lib/pathway/questionnaire";
 import { enrollmentById } from "@/lib/demo/cohort";
-import { recordScreening, savePhotoFromDataUrl, savePhotoFromSynthetic } from "@/lib/service";
+import { recordScreening, saveAndVerify, savePhotoFromDataUrl, savePhotoFromSynthetic } from "@/lib/service";
 import { type AvatarSession, PHOTO_DIR, enrollmentState, update } from "@/lib/store";
 import { claudeAvatarModel } from "./claude-turn";
 import { type EngineState, type ModelFn, applyPhotoCheck, forceClosing, runTurn } from "./engine";
@@ -72,10 +72,16 @@ export function withSessionLock<T>(sessionId: string, fn: () => Promise<T>): Pro
  * a dropped or time-limited call still shows on the worklist as "in progress" with what was said.
  */
 function saveProgress(enrollmentId: string, draft: Answers): void {
-  update(() => {
-    const st = enrollmentState(enrollmentId);
-    st.answersInProgress = Object.keys(draft).length ? { answers: { ...draft }, source: "avatar", at: now().toISOString() } : null;
-  });
+  const answers = { ...draft };
+  const has = Object.keys(answers).length > 0;
+  saveAndVerify(
+    enrollmentId,
+    "progress",
+    () => {
+      enrollmentState(enrollmentId).answersInProgress = has ? { answers, source: "avatar", at: now().toISOString() } : null;
+    },
+    (disk) => (has ? JSON.stringify(disk.answersInProgress?.answers) === JSON.stringify(answers) : !disk.answersInProgress),
+  );
 }
 
 function flagNoPhoto(enrollmentId: string, reason: string): void {
@@ -87,9 +93,7 @@ function flagNoPhoto(enrollmentId: string, reason: string): void {
 
 async function submit(session: AvatarSession, draft: Answers, via: "text" | "video"): Promise<void> {
   await recordScreening({ enrollmentId: session.enrollmentId, answers: { ...draft }, source: "avatar", actor: { kind: "agent", name: "virtual-assistant" } });
-  update(() => {
-    enrollmentState(session.enrollmentId).answersInProgress = null;
-  });
+  saveProgress(session.enrollmentId, {});
   audit({ actor: { kind: "agent", name: "virtual-assistant" }, action: "avatar.submitted", enrollmentId: session.enrollmentId, detail: { via } });
 }
 

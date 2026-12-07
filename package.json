@@ -16,6 +16,7 @@
     "check:epic": "node --env-file=.env scripts/check-epic.mjs",
     "tavus:setup": "node --env-file=.env scripts/tavus-setup.mjs",
     "avatar": "node --env-file=.env scripts/start-avatar.mjs",
+    "acceptance:maya": "node scripts/acceptance-maya.mjs",
     "refs:extract": "node scripts/extract-references.mjs",
     "refs:check": "node --no-warnings scripts/refs-check.mjs",
     "refs:search": "node --no-warnings scripts/refs-search.mjs",
