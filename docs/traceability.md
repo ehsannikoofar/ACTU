@@ -57,7 +57,7 @@ Details and root causes: [`v3.1-changelog.md`](v3.1-changelog.md).
 | 4 · 1–2 short sentences, capped in code (EN/FR) | Maya | `engine.ts#capSentence`, TONE block in `claude-turn.ts` | `agent3-engine`: caps, ≤ 2 sentences per turn |
 | 5 · Photo required, or a reason recorded and flagged; 3 attempts, best kept | Maya; Worklist badges | `engine.ts#applyPhotoCheck`, `service.ts#avatarPhoto/flagNoPhoto` | `agent3-engine`: declined photo, three unclear photos |
 | 5 · Red flags first, in every phase | Maya | `engine.ts` (emergency) | `agent3-engine`: emergency in every phase |
-| 6 · Link → patient → session → saved every turn → QR (avatar) → photo → worklist → CDS, any patient | Maya; Worklist; APN brief | `lib/avatar/store.ts`, `lib/avatar/service.ts`, `lib/service.ts#recordScreening/worklist`, `lib/agents/assistant.ts` | `tests/agent3-data-path.test.ts` (3 patients); `npm run acceptance:maya` (real Claude) ⏳ |
+| 6 · Link → patient → session → saved every turn → QR (avatar) → photo → worklist → CDS, any patient | Maya; Worklist; APN brief | `lib/avatar/store.ts`, `lib/avatar/service.ts`, `lib/service.ts#recordScreening/worklist`, `lib/agents/assistant.ts` | `tests/agent3-data-path.test.ts` (3 patients); `npm run acceptance:maya` (real Claude): 3/3 passed |
 | 6 · Overlapping turns never lose answers | — | `service.ts#withSessionLock` | `agent3-data-path`: session-lock race |
 | 6 · A save never fails silently | — | `lib/service.ts#saveAndVerify`, `lib/store.ts#savedEnrollment` | `agent3-data-path`: failed save audited and raised |
 | 6 · No hard-coded patients | Presenter | `lib/demo/scenes.ts` (`storyCast`, `sceneMayaFor`), `app/api/demo/route.ts` (`maya-link`) | grep check; browser walkthrough |
