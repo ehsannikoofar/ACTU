@@ -80,7 +80,10 @@ async function interview(patient, persona) {
     turns++;
     if (view.phase === "photo") {
       photos++;
-      view = await c.json("/api/avatar/photo", { method: "POST", json: { syntheticPhoto: patient.photo, via: "text" } });
+      // The photo endpoint returns { reply, usable, view }: the conversation is in `view`.
+      const shot = await c.json("/api/avatar/photo", { method: "POST", json: { syntheticPhoto: patient.photo, via: "text" } });
+      if (!shot.view?.turns) throw new Error("photo step returned no conversation view");
+      view = shot.view;
       continue;
     }
     const last = [...view.turns].reverse().find((x) => x.role === "assistant")?.text ?? "";
