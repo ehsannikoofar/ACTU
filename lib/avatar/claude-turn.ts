@@ -93,7 +93,7 @@ Produce ${ASSISTANT_NAME}'s next turn.`,
       },
     ],
   });
-  recordUsage("maya", res.usage, res.model);
+  recordUsage("maya", res.usage);
   if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("The virtual assistant could not produce a reply.");
   return res.parsed_output as ModelTurn;
 };

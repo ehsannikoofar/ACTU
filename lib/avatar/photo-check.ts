@@ -36,7 +36,7 @@ export async function checkPhotoQuality(img: { data: string; media: "image/png" 
       },
     ],
   });
-  recordUsage("maya-photo", res.usage, res.model);
+  recordUsage("maya-photo", res.usage);
   if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("The photo check could not run.");
   const p = res.parsed_output;
   return { usable: p.usable && !p.issues.includes("not_incision"), issues: p.issues };

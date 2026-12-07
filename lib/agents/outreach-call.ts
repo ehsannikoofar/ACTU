@@ -64,7 +64,7 @@ export async function nextTurn(lang: "en" | "fr", turns: CallTurn[], answers: An
       },
     ],
   });
-  recordUsage("outreach", res.usage, res.model);
+  recordUsage("outreach", res.usage);
   if (res.stop_reason === "refusal" || !res.parsed_output) {
     throw new Error("The call assistant could not produce a reply.");
   }

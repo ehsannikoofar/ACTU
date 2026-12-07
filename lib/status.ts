@@ -76,9 +76,9 @@ async function tavus(): Promise<ServiceStatus> {
   const plan = config.tavus.planMinutes;
   const left = Math.max(0, Math.round((plan - (used?.minutes ?? 0)) * 10) / 10);
   const videoReady = Boolean(config.tavus.palId && config.publicBaseUrl && config.tavus.llmSharedSecret);
-  const minutes = `≈ ${left} of ${plan} min left`;
+  const minutes = `≈ ${left} min left`;
   if (left <= 0) return { id: "tavus", light: "red", state: "No minutes left", detail: minutes };
-  if (!videoReady) return { id: "tavus", light: "amber", state: "Video not started", detail: `Run npm run avatar · ${minutes}` };
+  if (!videoReady) return { id: "tavus", light: "amber", state: "Video not started", detail: minutes };
   if (left <= Math.max(5, plan * 0.2)) return { id: "tavus", light: "amber", state: "Minutes low", detail: minutes };
   return { id: "tavus", light: "green", state: "Connected", detail: minutes };
 }

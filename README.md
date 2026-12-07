@@ -205,9 +205,7 @@ What changed and why, with root causes: [`docs/v3.1-changelog.md`](docs/v3.1-cha
 | Questionnaire | Short version: 6 screens with checklists, every item still stored separately (FHIR Questionnaire 3.1.0). Pain score and home readings removed; family doctor comes from Epic. |
 | Maya | Same short questionnaire, about 3 minutes, 1–2 short sentences per turn. A fixed closing sequence (almost done → summary → anything else → goodbye) before the call ends, started early when time runs short. A photo is required, or the reason is recorded and the patient flagged. |
 | Data path | Answers saved after every turn and read back; works for any patient; overlapping Tavus turns no longer lose answers. |
-| Presenter | Claude token counter (used / budget / left, by agent) and Tavus minutes on `/present`. |
-
-**New in `.env`:** `CLAUDE_TOKEN_BUDGET=2000000` (any number; it's this app's budget for the counter, not a billing limit).
+| Presenter | Claude tokens used (by agent, on hover) and Tavus minutes left, in the status tiles on `/present`. |
 
 **Acceptance check with a real Claude key** (app running on port 3000):
 ```bash

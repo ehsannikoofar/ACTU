@@ -61,4 +61,4 @@ Details and root causes: [`v3.1-changelog.md`](v3.1-changelog.md).
 | 6 · Overlapping turns never lose answers | — | `service.ts#withSessionLock` | `agent3-data-path`: session-lock race |
 | 6 · A save never fails silently | — | `lib/service.ts#saveAndVerify`, `lib/store.ts#savedEnrollment` | `agent3-data-path`: failed save audited and raised |
 | 6 · No hard-coded patients | Presenter | `lib/demo/scenes.ts` (`storyCast`, `sceneMayaFor`), `app/api/demo/route.ts` (`maya-link`) | grep check; browser walkthrough |
-| 7 · Claude tokens per agent, budget, amber 80 % / red 95 %, reset; Tavus minutes | Presenter hub | `lib/usage/claude-usage.ts`, `lib/usage/budget.ts`, `app/api/usage/route.ts`, `app/present/status-bar.tsx` | `tests/usage-counter.test.ts` |
+| 7 · Claude tokens per agent, reset; Tavus minutes left | Presenter hub | `lib/usage/claude-usage.ts`, `lib/usage/budget.ts`, `app/api/usage/route.ts`, `app/present/status-bar.tsx` | `tests/usage-counter.test.ts` |

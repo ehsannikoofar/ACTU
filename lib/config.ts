@@ -1,7 +1,6 @@
 // Server-side configuration read from environment variables (.env, gitignored).
 // Never import this from client components.
 import "server-only";
-import { parseBudget } from "@/lib/usage/budget";
 
 function env(name: string, fallback = ""): string {
   const v = process.env[name];
@@ -19,13 +18,6 @@ function num(name: string, fallback: number): number {
   if (Number.isFinite(n) && n > 0) return n;
   console.warn(`[config] ${name} in .env is not a valid number; using the default (${fallback}).`);
   return fallback;
-}
-
-function budgetFromEnv(): number | null {
-  const raw = env("CLAUDE_TOKEN_BUDGET");
-  const n = parseBudget(raw);
-  if (raw !== "" && n === null) console.warn("[config] CLAUDE_TOKEN_BUDGET in .env is not a valid number; no budget is shown.");
-  return n;
 }
 
 function looksConfigured(v: string): boolean {
@@ -76,8 +68,6 @@ export const config = {
   claude: {
     model: env("CLAUDE_MODEL", "claude-opus-5-5"),
     configured: looksConfigured(env("ANTHROPIC_API_KEY")),
-    /** V3.1 item 7: token budget for the presenter's counter (input + output, all agents). Not a billing limit. */
-    tokenBudget: budgetFromEnv(),
   },
 };
 

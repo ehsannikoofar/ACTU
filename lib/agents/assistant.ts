@@ -147,7 +147,7 @@ async function analysePhoto(img: { data: string; media: "image/png" | "image/jpe
       },
     ],
   });
-  recordUsage("cds", res.usage, res.model);
+  recordUsage("cds", res.usage);
   if (res.stop_reason === "refusal") throw new Error("The model declined to analyse this image.");
   if (!res.parsed_output) throw new Error("Photo analysis returned no structured output.");
   const p = res.parsed_output;
@@ -223,7 +223,7 @@ ${ground.text}`,
         tools,
         messages,
       });
-      recordUsage("cds", res.usage, res.model);
+      recordUsage("cds", res.usage);
       if (res.stop_reason === "refusal") throw new Error("The model declined this request.");
       if (res.stop_reason === "tool_use") {
         messages.push({ role: "assistant", content: res.content });
