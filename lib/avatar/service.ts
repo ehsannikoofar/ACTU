@@ -7,9 +7,9 @@ import { audit } from "@/lib/audit";
 import { now } from "@/lib/clock";
 import { config } from "@/lib/config";
 import type { Answers } from "@/lib/pathway/questionnaire";
-import { enrollmentById } from "@/lib/demo/cohort";
+import { enrollmentById, visitAt } from "@/lib/demo/cohort";
 import { recordScreening, saveAndVerify, savePhotoFromDataUrl, savePhotoFromSynthetic } from "@/lib/service";
-import { type AvatarSession, PHOTO_DIR, enrollmentState, update } from "@/lib/store";
+import { type AvatarSession, PHOTO_DIR, enrollmentState, getState, update } from "@/lib/store";
 import { claudeAvatarModel } from "./claude-turn";
 import { type EngineState, type ModelFn, applyPhotoCheck, forceClosing, runTurn } from "./engine";
 import type { StepId } from "./script";
@@ -20,6 +20,11 @@ import { avatarSessionById, updateSession } from "./store";
 /** First name of the synthetic sandbox test patient (public Epic test data; approved by the owner). */
 export function firstNameFor(enrollmentId: string): string | null {
   return enrollmentById(enrollmentId)?.sandboxName.split(" ")[0] ?? null;
+}
+
+/** The patient's follow-up visit (ISO), for Maya's opening line; null if the patient is not enrolled. */
+export function visitDateFor(enrollmentId: string): string | null {
+  return enrollmentById(enrollmentId) ? visitAt(getState().demo.startedAt) : null;
 }
 
 function engineState(s: AvatarSession): EngineState {
@@ -104,7 +109,7 @@ export function contactPhone(): string {
 /** Adds the AI-disclosure greeting once (text mode); returns it. */
 export function ensureGreeting(s: AvatarSession, via: "text" | "video"): string {
   const name = firstNameFor(s.enrollmentId);
-  const text = s.turns.length > 0 ? resumeGreeting(s.lang, name) : greeting(s.lang, name);
+  const text = s.turns.length > 0 ? resumeGreeting(s.lang, name) : greeting(s.lang, name, visitDateFor(s.enrollmentId));
   updateSession(s.id, (x) => {
     x.greeted = true;
     x.turns.push({ role: "assistant", text, at: now().toISOString(), via });

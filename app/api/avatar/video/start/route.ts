@@ -4,7 +4,7 @@ import { config, videoCallSeconds } from "@/lib/config";
 import { requireAvatarSession } from "@/lib/avatar/guard";
 import { greeting, resumeGreeting } from "@/lib/avatar/messages";
 import { updateSession } from "@/lib/avatar/store";
-import { firstNameFor } from "@/lib/avatar/service";
+import { firstNameFor, visitDateFor } from "@/lib/avatar/service";
 import { isLang } from "@/lib/i18n";
 import { TavusError, createConversation, endConversation, logUsage } from "@/lib/tavus/client";
 
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "llm-unreachable: the video service cannot reach this app right now" }, { status: 503 });
   }
   const name = firstNameFor(g.session.enrollmentId);
-  const text = g.session.turns.length ? resumeGreeting(lang, name) : greeting(lang, name);
+  const text = g.session.turns.length ? resumeGreeting(lang, name) : greeting(lang, name, visitDateFor(g.session.enrollmentId));
   try {
     const conv = await createConversation({ sessionId: g.session.id, lang, greeting: text });
     const startedAt = new Date().toISOString(); // real wall-clock time (minutes are billed in real time)

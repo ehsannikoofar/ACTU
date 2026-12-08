@@ -16,10 +16,34 @@ export const ASSISTANT_NAME = "Maya";
 
 const hi = (name: string | null, lang: L) => (name ? (lang === "fr" ? `Bonjour ${name}` : `Hi ${name}`) : lang === "fr" ? "Bonjour" : "Hi");
 
-export function greeting(lang: L, firstName: string | null = null): string {
-  return lang === "fr"
-    ? `${hi(firstName, lang)}, je suis ${ASSISTANT_NAME}, l'assistante virtuelle de l'unité cardiaque, une intelligence artificielle et non une infirmière. Si vous avez une douleur à la poitrine, de la difficulté à respirer ou si vous vous évanouissez, composez le 911. Ça prend environ trois minutes, on commence?`
-    : `${hi(firstName, lang)}, I'm ${ASSISTANT_NAME}, the cardiac unit's virtual assistant, an AI, not a nurse. If you have chest pain, trouble breathing or you faint, call 911. It takes about three minutes, ready?`;
+/** The appointment day as spoken, e.g. "Thursday, December 10" / "jeudi 10 décembre" (Ottawa time). */
+export function appointmentDay(iso: string, lang: L): string {
+  return new Intl.DateTimeFormat(lang === "fr" ? "fr-CA" : "en-CA", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Toronto" }).format(new Date(iso));
+}
+
+/**
+ * Maya's opening line (wording approved by the project lead, 2026-12-08). The appointment sentence is
+ * left out when the visit date is unknown, so Maya never states a wrong date. The 911 sentence is said
+ * whenever a red flag comes up (engine.ts), not in the opening.
+ */
+export function greeting(lang: L, firstName: string | null = null, visitIso: string | null = null): string {
+  const day = visitIso && !Number.isNaN(Date.parse(visitIso)) ? appointmentDay(visitIso, lang) : null;
+  if (lang === "fr") {
+    return [
+      `${firstName ? `Bonjour ${firstName}!` : "Bonjour!"} Je suis ${ASSISTANT_NAME}, une assistante IA, ici au nom de l'Institut de cardiologie.`,
+      day ? `Votre prochain rendez-vous est le ${day}.` : "",
+      "Avant votre visite, je peux vous aider à remplir un court questionnaire pour votre équipe de soins.",
+      "Si quelque chose n'est pas clair, demandez-moi simplement de le répéter ou de l'expliquer.",
+      "On commence?",
+    ].filter(Boolean).join(" ");
+  }
+  return [
+    `${firstName ? `Hi, ${firstName}!` : "Hi!"} I'm ${ASSISTANT_NAME}, an AI assistant here on behalf of the Heart Institute.`,
+    day ? `Your next appointment is on ${day}.` : "",
+    "Before your visit, I can help you fill out a short questionnaire for your care team.",
+    "If anything's unclear, just ask me to repeat it or explain it.",
+    "Ready to get started?",
+  ].filter(Boolean).join(" ");
 }
 
 export function resumeGreeting(lang: L, firstName: string | null = null): string {

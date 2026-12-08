@@ -140,14 +140,16 @@ describe("Maya engine — natural, short turns (item 4)", () => {
     expect(dethank("Thanks for that. Any fever?", [])).toBe("Thanks for that. Any fever?");
   });
 
-  it("greets by first name, discloses it is an AI, gives the 911 line and the length, in EN and FR", () => {
-    expect(M.greeting("en", "Camila")).toMatch(/^Hi Camila, I'm Maya/);
-    expect(M.greeting("en", "Camila")).toContain("an AI, not a nurse");
-    expect(M.greeting("en", "Camila")).toContain("call 911");
-    expect(M.greeting("en", "Camila")).toContain("three minutes");
-    expect(M.greeting("fr", "Camila")).toContain("une intelligence artificielle et non une infirmière");
-    expect(M.greeting("fr", "Camila")).toContain("911");
-    expect(sentences(M.greeting("en", "Camila"))).toBeLessThanOrEqual(3);
+  it("opens with the approved greeting: first name, AI disclosure, appointment day, EN and FR", () => {
+    const visit = "2026-12-10T15:00:00.000Z"; // Thursday 10 Dec, 10:00 in Ottawa
+    expect(M.greeting("en", "Camila", visit)).toBe(
+      "Hi, Camila! I'm Maya, an AI assistant here on behalf of the Heart Institute. Your next appointment is on Thursday, December 10. Before your visit, I can help you fill out a short questionnaire for your care team. If anything's unclear, just ask me to repeat it or explain it. Ready to get started?",
+    );
+    expect(M.greeting("fr", "Camila", visit)).toContain("Bonjour Camila! Je suis Maya, une assistante IA");
+    expect(M.greeting("fr", "Camila", visit)).toContain("Votre prochain rendez-vous est le jeudi 10 décembre.");
+    // Unknown date: the appointment sentence is left out rather than guessed.
+    expect(M.greeting("en", "Camila")).not.toContain("appointment");
+    expect(M.greeting("en", null, visit)).toMatch(/^Hi! I'm Maya/);
   });
 });
 
@@ -368,7 +370,7 @@ describe("Maya — full conversations stay short and always close properly (veri
       expect(isComplete(s.draft)).toBe(true);
       expect(seconds).toBeLessThanOrEqual(limit);
       // Every question turn is at most 2 sentences (fixed multi-sentence turns: greeting, photo guidance, closing, goodbye).
-      const fixed = (r: string) => r.startsWith("Hi ") || r.includes(M.photoIntro("en", "Warren")) || r.includes(M.anythingElse("en")) || r.startsWith("All sent");
+      const fixed = (r: string) => r.startsWith("Hi") || r.includes(M.photoIntro("en", "Warren")) || r.includes(M.anythingElse("en")) || r.startsWith("All sent");
       for (const r of replies.filter((x) => !fixed(x))) expect(sentences(r), r).toBeLessThanOrEqual(2);
       // The closing sequence, in order, before the goodbye.
       const closing = replies.findIndex((r) => r.includes(M.closingStart("en")));

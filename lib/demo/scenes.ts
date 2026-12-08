@@ -99,7 +99,7 @@ export function sceneMayaMid(): { link: string; patient: ScenePatient } {
   const at = now().toISOString();
   const first = e.sandboxName.split(" ")[0];
   const turns: AvatarSession["turns"] = [
-    { role: "assistant", text: greeting("en", first), at, via: "text" },
+    { role: "assistant", text: greeting("en", first, visitAt(getState().demo.startedAt)), at, via: "text" },
     { role: "patient", text: "Sure, let's do it.", at, via: "text" },
     { role: "assistant", text: stepQuestion(stepById("wound"), {}, "en"), at, via: "text" },
     { role: "patient", text: "No, it's all closed and dry.", at, via: "text" },
